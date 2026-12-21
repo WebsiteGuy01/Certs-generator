@@ -1,0 +1,2601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Certificate Generator</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    /* Subtle custom scrollbar matching theme tokens */
+    .thin-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+      border-radius: 9999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+    }
+    /* Crisp paper shadow independent of light/dark UI */
+    .cert-paper-shadow {
+      box-shadow:
+        0 18px 40px -12px rgba(0, 0, 0, 0.28),
+        0 4px 14px -4px rgba(0, 0, 0, 0.16),
+        0 0 0 1px rgba(0, 0, 0, 0.08);
+    }
+    .tab-btn[aria-selected="true"] {
+      color: var(--foreground);
+      border-color: var(--primary);
+      background: color-mix(in srgb, var(--primary) 10%, transparent);
+    }
+    .chip-active {
+      background: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .tpl-card-active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      opacity: 0.65;
+      cursor: pointer;
+    }
+    .modal-backdrop {
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+    }
+    @media (max-width: 1023px) {
+      .mobile-hidden { display: none; }
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="min-h-screen flex flex-col">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--card)]/95 backdrop-blur">
+      <div class="max-w-[1440px] mx-auto px-4 sm:px-5 h-14 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background: var(--primary); color: var(--primary-foreground);">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="6"></circle>
+              <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-semibold leading-tight truncate">Certificate Generator</h1>
+            <p class="text-xs text-[var(--muted-foreground)] leading-tight truncate">
+              <span id="header-count">8</span> recipients ready
+              <span class="hidden sm:inline"> · <span id="header-template">Classic Gold</span></span>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-open-batch" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] transition cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7"></rect>
+              <rect x="14" y="3" width="7" height="7"></rect>
+              <rect x="14" y="14" width="7" height="7"></rect>
+              <rect x="3" y="14" width="7" height="7"></rect>
+            </svg>
+            <span class="hidden sm:inline">Preview All</span>
+          </button>
+
+          <button id="btn-export-zip" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--card)] hover:bg-[var(--content)] text-[var(--foreground)] transition cursor-pointer">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span>ZIP</span>
+          </button>
+
+          <button id="btn-export-pdf" type="button"
+            class="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer hover:opacity-90"
+            style="background: var(--primary); color: var(--primary-foreground);">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <polyline points="14 2 14 8 20 8"></polyline>
+              <line x1="12" y1="18" x2="12" y2="12"></line>
+              <polyline points="9 15 12 18 15 15"></polyline>
+            </svg>
+            <span>Generate PDF</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Layout -->
+    <main class="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-5 py-4 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-5 items-start">
+
+      <!-- Left Controls Panel -->
+      <aside class="bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden lg:sticky lg:top-[72px]">
+        <!-- Tab Strip -->
+        <nav class="flex border-b border-[var(--border)] bg-[var(--content)]/50" role="tablist" aria-label="Certificate Settings">
+          <button type="button" role="tab" aria-selected="true" data-tab="event"
+            class="tab-btn flex-1 py-2.5 px-2 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+            Event
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-tab="names"
+            class="tab-btn flex-1 py-2.5 px-2 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+            Names <span id="tab-names-badge" class="ml-1 px-1.5 py-0.5 rounded-full text-xs bg-[var(--card)] border border-[var(--border)] tabular-nums">8</span>
+          </button>
+          <button type="button" role="tab" aria-selected="false" data-tab="design"
+            class="tab-btn flex-1 py-2.5 px-2 text-xs font-medium border-b-2 border-transparent text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+            Design
+          </button>
+        </nav>
+
+        <!-- Tab 1: Event Details -->
+        <section id="panel-event" role="tabpanel" class="p-4 space-y-3.5 max-h-[calc(100vh-140px)] overflow-y-auto thin-scroll">
+          <div>
+            <label for="input-event-name" class="block text-xs font-medium text-[var(--foreground)] mb-1">Event Name</label>
+            <input id="input-event-name" type="text" placeholder="e.g., Annual Tech & Innovation Summit"
+              class="w-full px-3 py-2 rounded-lg text-sm bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-2.5">
+            <div>
+              <label for="input-date-picker" class="block text-xs font-medium text-[var(--foreground)] mb-1">Pick Date</label>
+              <input id="input-date-picker" type="date"
+                class="w-full px-2.5 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+            <div>
+              <label for="input-event-date" class="block text-xs font-medium text-[var(--foreground)] mb-1">Displayed Date</label>
+              <input id="input-event-date" type="text" placeholder="December 20, 2026"
+                class="w-full px-2.5 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] space-y-3">
+            <div>
+              <label for="input-cert-type" class="block text-xs font-medium text-[var(--foreground)] mb-1">Certificate Type</label>
+              <select id="select-cert-type"
+                class="w-full px-3 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 mb-1.5">
+                <option value="OF PARTICIPATION">Certificate of Participation</option>
+                <option value="OF ACHIEVEMENT">Certificate of Achievement</option>
+                <option value="OF EXCELLENCE">Certificate of Excellence</option>
+                <option value="OF APPRECIATION">Certificate of Appreciation</option>
+                <option value="OF COMPLETION">Certificate of Completion</option>
+                <option value="CUSTOM">Custom subtitle…</option>
+              </select>
+              <input id="input-cert-type" type="text" placeholder="OF PARTICIPATION"
+                class="hidden w-full px-3 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+
+            <div>
+              <label for="input-org-name" class="block text-xs font-medium text-[var(--foreground)] mb-1">Organization / Host</label>
+              <input id="input-org-name" type="text" placeholder="e.g., National Innovation Council"
+                class="w-full px-3 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+
+            <div>
+              <label for="input-description" class="block text-xs font-medium text-[var(--foreground)] mb-1">Recognition Line</label>
+              <textarea id="input-description" rows="2" placeholder="For outstanding participation and contribution to"
+                class="w-full px-3 py-2 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 resize-none"></textarea>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-[var(--foreground)]">Signatories</span>
+              <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer select-none">
+                <input id="toggle-auto-sig" type="checkbox" checked class="accent-[var(--primary)]" />
+                Auto-signature
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="input-sig1-name" type="text" placeholder="Signatory 1 Name"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+              <input id="input-sig1-title" type="text" placeholder="Title"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="input-sig2-name" type="text" placeholder="Signatory 2 (optional)"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+              <input id="input-sig2-title" type="text" placeholder="Title"
+                class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="toggle-cert-id" class="inline-flex items-center gap-2 text-xs font-medium text-[var(--foreground)] cursor-pointer select-none">
+                <input id="toggle-cert-id" type="checkbox" checked class="accent-[var(--primary)]" />
+                Include Certificate ID
+              </label>
+              <input id="input-id-prefix" type="text" value="CERT-2026-" aria-label="Certificate ID prefix"
+                class="w-28 px-2 py-1 rounded-md text-xs font-mono bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40" />
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Sequential IDs like <span id="id-sample" class="font-mono">CERT-2026-001</span> are assigned automatically.</p>
+          </div>
+        </section>
+
+        <!-- Tab 2: Names List -->
+        <section id="panel-names" role="tabpanel" class="hidden p-4 space-y-3 max-h-[calc(100vh-140px)] overflow-y-auto thin-scroll">
+          <div class="flex items-center justify-between gap-2">
+            <label for="input-names-list" class="text-xs font-medium text-[var(--foreground)]">Recipient Name List</label>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-load-sample" type="button" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+                Sample
+              </button>
+              <button id="btn-clear-names" type="button" class="text-xs px-2 py-1 rounded-md border border-[var(--border)] hover:bg-[var(--content)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition cursor-pointer">
+                Clear
+              </button>
+            </div>
+          </div>
+
+          <textarea id="input-names-list" rows="8" placeholder="Paste names here — one per line or comma-separated…&#10;&#10;Amina Tariq&#10;Bilal Ahmed&#10;Clara Lindholm"
+            class="w-full px-3 py-2 rounded-lg text-xs leading-relaxed font-mono bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 thin-scroll"></textarea>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--content)]/60 hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer transition">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              Upload .TXT / .CSV
+              <input id="input-file-upload" type="file" accept=".txt,.csv,text/plain,text/csv" class="hidden" />
+            </label>
+
+            <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer select-none">
+              <input id="toggle-dedupe" type="checkbox" checked class="accent-[var(--primary)]" />
+              Remove duplicates
+            </label>
+          </div>
+
+          <!-- Optional CSV column picker shown when a multi-column CSV is imported -->
+          <div id="csv-column-box" class="hidden p-2.5 rounded-lg border border-[var(--border)] bg-[var(--content)]/60 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-medium text-[var(--foreground)]">CSV Name Column</span>
+              <button id="btn-close-csv-box" type="button" class="text-xs text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer">Done</button>
+            </div>
+            <select id="select-csv-column" class="w-full px-2.5 py-1.5 rounded-md text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]"></select>
+            <label class="inline-flex items-center gap-1.5 text-xs text-[var(--muted-foreground)] cursor-pointer">
+              <input id="toggle-csv-header" type="checkbox" checked class="accent-[var(--primary)]" />
+              First row is header
+            </label>
+          </div>
+
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)] pt-1 border-t border-[var(--border)]">
+            <span>Detected: <strong id="names-count" class="text-[var(--foreground)] tabular-nums">8</strong> unique names</span>
+            <span id="dupes-removed" class="hidden text-[var(--warning)] tabular-nums"></span>
+          </div>
+
+          <div id="names-mini-list" class="space-y-1 max-h-48 overflow-y-auto thin-scroll pr-1"></div>
+        </section>
+
+        <!-- Tab 3: Design & Template -->
+        <section id="panel-design" role="tabpanel" class="hidden p-4 space-y-4 max-h-[calc(100vh-140px)] overflow-y-auto thin-scroll">
+          <div>
+            <span class="block text-xs font-medium text-[var(--foreground)] mb-2">Built-in Templates</span>
+            <div id="template-grid" class="grid grid-cols-2 gap-2.5"></div>
+          </div>
+
+          <div id="msa-options-box" class="pt-2 border-t border-[var(--border)] space-y-2">
+            <span class="block text-xs font-medium text-[var(--foreground)]">Template Options</span>
+            <label class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] cursor-pointer select-none">
+              <span>Show Student Ambassadors badge</span>
+              <input id="toggle-msa-badge" type="checkbox" checked class="accent-[var(--primary)]" />
+            </label>
+            <label class="flex items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] cursor-pointer select-none">
+              <span>Show "Presented by" footer</span>
+              <input id="toggle-presented-by" type="checkbox" class="accent-[var(--primary)]" />
+            </label>
+          </div>
+
+          <div id="palette-section" class="pt-2 border-t border-[var(--border)]">
+            <span class="block text-xs font-medium text-[var(--foreground)] mb-2">Accent Palette</span>
+            <div id="palette-row" class="flex flex-wrap gap-2"></div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="select-name-style" class="block text-xs font-medium text-[var(--foreground)] mb-1">Name Style</label>
+              <select id="select-name-style"
+                class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                <option value="italic-serif">Classic Italic</option>
+                <option value="serif">Formal Serif</option>
+                <option value="sans">Modern Sans</option>
+              </select>
+            </div>
+            <div>
+              <label for="select-paper-size" class="block text-xs font-medium text-[var(--foreground)] mb-1">PDF Page Size</label>
+              <select id="select-paper-size"
+                class="w-full px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+                <option value="a4">A4 Landscape</option>
+                <option value="letter">US Letter</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)] space-y-2">
+            <span class="block text-xs font-medium text-[var(--foreground)]">Custom Background (Optional)</span>
+            <div class="flex items-center gap-2">
+              <label class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-dashed border-[var(--border)] bg-[var(--content)]/40 hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer transition">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span id="custom-bg-label">Upload Image…</span>
+                <input id="input-bg-upload" type="file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+              </label>
+              <button id="btn-remove-bg" type="button" class="hidden px-2.5 py-2 rounded-lg text-xs border border-[var(--border)] hover:bg-[var(--content)] text-[var(--muted-foreground)] cursor-pointer">
+                Reset
+              </button>
+            </div>
+            <p class="text-xs text-[var(--muted-foreground)]">Text overlays cleanly on your own template image, or keep any built-in design above.</p>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border)]">
+            <button id="btn-reset-all" type="button" class="w-full py-2 rounded-lg text-xs border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] transition cursor-pointer">
+              Restore Default Settings &amp; Sample List
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Right Live Preview Stage -->
+      <section class="min-w-0 flex flex-col gap-3">
+        <!-- Preview Toolbar -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 min-w-0">
+            <button id="btn-prev" type="button" aria-label="Previous recipient"
+              class="w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] flex items-center justify-center text-[var(--foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <div class="text-xs min-w-0 flex items-center gap-2">
+              <span class="font-semibold tabular-nums text-[var(--foreground)]" id="preview-counter">1 / 8</span>
+              <span class="text-[var(--muted-foreground)] truncate max-w-[180px] sm:max-w-[280px]" id="preview-name-label">Amina Tariq</span>
+            </div>
+            <button id="btn-next" type="button" aria-label="Next recipient"
+              class="w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] flex items-center justify-center text-[var(--foreground)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <button id="btn-dl-current-png" type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] text-[var(--foreground)] transition cursor-pointer">
+              PNG
+            </button>
+            <button id="btn-dl-current-pdf" type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] text-[var(--foreground)] transition cursor-pointer">
+              PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Display Stage -->
+        <div class="rounded-xl border border-[var(--border)] bg-[var(--content)] p-3 sm:p-5 flex items-center justify-center">
+          <div class="w-full max-w-[960px] mx-auto relative">
+            <canvas id="cert-canvas" width="2000" height="1414"
+              class="w-full h-auto block rounded-sm cert-paper-shadow bg-white"
+              aria-label="Live certificate preview"></canvas>
+          </div>
+        </div>
+
+        <!-- Horizontal Recipient Strip -->
+        <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <span class="font-medium text-[var(--foreground)]">Select recipient to preview</span>
+            <span class="text-[var(--muted-foreground)] hidden sm:inline">Use ← / → arrow keys to browse</span>
+          </div>
+          <div id="recipient-strip" class="flex items-center gap-2 overflow-x-auto thin-scroll pb-1"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Batch Preview Gallery Modal -->
+    <div id="batch-modal" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-6">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+        <div class="px-5 py-3.5 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm sm:text-base font-semibold text-[var(--foreground)]">Generated Certificates (<span id="batch-total-label">0</span>)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Review every certificate below, or download all at once.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-batch-zip" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer transition">
+              Download ZIP
+            </button>
+            <button id="btn-batch-pdf" type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition hover:opacity-90"
+              style="background: var(--primary); color: var(--primary-foreground);">
+              Download PDF
+            </button>
+            <button id="btn-close-batch" type="button" aria-label="Close modal"
+              class="w-8 h-8 rounded-lg border border-[var(--border)] flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--content)] cursor-pointer transition">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+            </button>
+          </div>
+        </div>
+        <div id="batch-grid" class="p-4 overflow-y-auto thin-scroll grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-[var(--content)]/50"></div>
+      </div>
+    </div>
+
+    <!-- Export Progress Toast -->
+    <div id="progress-toast" class="hidden fixed bottom-5 right-5 z-50 bg-[var(--card)] border border-[var(--border)] rounded-xl p-3.5 shadow-xl w-72 space-y-2">
+      <div class="flex items-center justify-between text-xs">
+        <span id="progress-title" class="font-medium text-[var(--foreground)]">Generating certificates…</span>
+        <span id="progress-pct" class="font-mono tabular-nums text-[var(--muted-foreground)]">0%</span>
+      </div>
+      <div class="w-full h-1.5 rounded-full bg-[var(--content)] overflow-hidden">
+        <div id="progress-bar" class="h-full rounded-full transition-all duration-150" style="width: 0%; background: var(--primary);"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'cert_gen_studio_v2';
+      const SAMPLE_NAMES = [
+        'Amina Tariq',
+        'Bilal Ahmed Siddiqui',
+        'Clara Lindholm',
+        'David Okafor',
+        'Elena Rostova',
+        'Farhan Malik',
+        'Hannah Watanabe',
+        'Zainab Al-Mansoor'
+      ];
+
+      const TEMPLATES = [
+        { id: 'msa-magenta', name: 'MSA Magenta', desc: 'Workshop style (plum)' },
+        { id: 'msa-emerald', name: 'MSA Emerald', desc: 'Training style (teal)' },
+        { id: 'classic-gold', name: 'Classic Gold', desc: 'Ornate ivory & seal' },
+        { id: 'modern-exec', name: 'Modern Executive', desc: 'Architectural side band' },
+        { id: 'emerald-laurel', name: 'Emerald Laurel', desc: 'Cream & wreath crest' },
+        { id: 'royal-indigo', name: 'Royal Indigo', desc: 'Formal ribbon frame' }
+      ];
+
+      const PALETTES = [
+        { id: 'gold-navy', name: 'Gold & Navy', primary: '#1b2a4a', accent: '#b8903b', accentLight: '#e3c87d', muted: '#5a6477' },
+        { id: 'emerald', name: 'Emerald & Gold', primary: '#123e35', accent: '#b08b3e', accentLight: '#dcc17b', muted: '#4e635d' },
+        { id: 'burgundy', name: 'Burgundy & Brass', primary: '#4f1826', accent: '#b38748', accentLight: '#e0be85', muted: '#6b5358' },
+        { id: 'indigo', name: 'Royal Indigo', primary: '#222452', accent: '#c09853', accentLight: '#e5cb8d', muted: '#575874' },
+        { id: 'slate', name: 'Slate Monochrome', primary: '#1f2933', accent: '#64748b', accentLight: '#cbd5e1', muted: '#52606d' }
+      ];
+
+      const DEFAULT_STATE = {
+        eventName: 'Intro to Microsoft Copilot',
+        datePicker: '2026-12-21',
+        eventDate: 'December 21, 2026',
+        certTypeSelect: 'OF PARTICIPATION',
+        certTypeCustom: 'OF PARTICIPATION',
+        orgName: 'Microsoft Student Ambassadors',
+        description: 'In recognition of your attendance and completion of the Microsoft Student Ambassadors workshop on',
+        sig1Name: 'Syed Moiz',
+        sig1Title: 'Microsoft Student Ambassador',
+        sig2Name: '',
+        sig2Title: '',
+        autoSig: true,
+        includeId: false,
+        idPrefix: 'MSA-2026-',
+        rawNames: SAMPLE_NAMES.join('\n'),
+        dedupe: true,
+        templateId: 'msa-magenta',
+        paletteId: 'gold-navy',
+        nameStyle: 'sans',
+        paperSize: 'a4',
+        showMsaBadge: true,
+        showPresentedBy: false
+      };
+
+      let state = loadState();
+      let selectedIndex = 0;
+      let customBgImage = null;
+      let customBgName = '';
+      let csvRows = null;
+      let paperNoiseCanvas = null;
+
+      // DOM refs
+      const canvas = document.getElementById('cert-canvas');
+      const ctx = canvas.getContext('2d');
+      const offscreenCanvas = document.createElement('canvas');
+      offscreenCanvas.width = 2000;
+      offscreenCanvas.height = 1414;
+      const offCtx = offscreenCanvas.getContext('2d');
+
+      const els = {
+        eventName: document.getElementById('input-event-name'),
+        datePicker: document.getElementById('input-date-picker'),
+        eventDate: document.getElementById('input-event-date'),
+        certTypeSelect: document.getElementById('select-cert-type'),
+        certTypeCustom: document.getElementById('input-cert-type'),
+        orgName: document.getElementById('input-org-name'),
+        description: document.getElementById('input-description'),
+        sig1Name: document.getElementById('input-sig1-name'),
+        sig1Title: document.getElementById('input-sig1-title'),
+        sig2Name: document.getElementById('input-sig2-name'),
+        sig2Title: document.getElementById('input-sig2-title'),
+        autoSig: document.getElementById('toggle-auto-sig'),
+        includeId: document.getElementById('toggle-cert-id'),
+        idPrefix: document.getElementById('input-id-prefix'),
+        idSample: document.getElementById('id-sample'),
+        rawNames: document.getElementById('input-names-list'),
+        dedupe: document.getElementById('toggle-dedupe'),
+        fileUpload: document.getElementById('input-file-upload'),
+        csvBox: document.getElementById('csv-column-box'),
+        csvColSelect: document.getElementById('select-csv-column'),
+        csvHeaderToggle: document.getElementById('toggle-csv-header'),
+        namesCount: document.getElementById('names-count'),
+        dupesRemoved: document.getElementById('dupes-removed'),
+        namesMiniList: document.getElementById('names-mini-list'),
+        tabNamesBadge: document.getElementById('tab-names-badge'),
+        headerCount: document.getElementById('header-count'),
+        headerTemplate: document.getElementById('header-template'),
+        templateGrid: document.getElementById('template-grid'),
+        msaOptionsBox: document.getElementById('msa-options-box'),
+        paletteSection: document.getElementById('palette-section'),
+        toggleMsaBadge: document.getElementById('toggle-msa-badge'),
+        togglePresentedBy: document.getElementById('toggle-presented-by'),
+        paletteRow: document.getElementById('palette-row'),
+        nameStyle: document.getElementById('select-name-style'),
+        paperSize: document.getElementById('select-paper-size'),
+        bgUpload: document.getElementById('input-bg-upload'),
+        bgLabel: document.getElementById('custom-bg-label'),
+        removeBg: document.getElementById('btn-remove-bg'),
+        prevBtn: document.getElementById('btn-prev'),
+        nextBtn: document.getElementById('btn-next'),
+        previewCounter: document.getElementById('preview-counter'),
+        previewNameLabel: document.getElementById('preview-name-label'),
+        recipientStrip: document.getElementById('recipient-strip'),
+        batchModal: document.getElementById('batch-modal'),
+        batchGrid: document.getElementById('batch-grid'),
+        batchTotalLabel: document.getElementById('batch-total-label'),
+        progressToast: document.getElementById('progress-toast'),
+        progressTitle: document.getElementById('progress-title'),
+        progressPct: document.getElementById('progress-pct'),
+        progressBar: document.getElementById('progress-bar')
+      };
+
+      function loadState() {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) return Object.assign({}, DEFAULT_STATE, JSON.parse(saved));
+        } catch (e) {}
+        return Object.assign({}, DEFAULT_STATE);
+      }
+
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+      }
+
+      function getPalette() {
+        return PALETTES.find(p => p.id === state.paletteId) || PALETTES[0];
+      }
+
+      function getTemplate() {
+        return TEMPLATES.find(t => t.id === state.templateId) || TEMPLATES[0];
+      }
+
+      function getCertType() {
+        return state.certTypeSelect === 'CUSTOM'
+          ? (state.certTypeCustom.trim() || 'OF PARTICIPATION')
+          : state.certTypeSelect;
+      }
+
+      function parseNames() {
+        const raw = state.rawNames || '';
+        // Split by newline, semicolon, or comma (preserve names cleanly)
+        let items = raw
+          .split(/[\r\n;,]+/)
+          .map(s => s.trim().replace(/^["']|["']$/g, '').replace(/\s+/g, ' '))
+          .filter(Boolean);
+
+        let removed = 0;
+        if (state.dedupe) {
+          const seen = new Set();
+          const unique = [];
+          for (const n of items) {
+            const key = n.toLowerCase();
+            if (seen.has(key)) {
+              removed++;
+            } else {
+              seen.add(key);
+              unique.push(n);
+            }
+          }
+          items = unique;
+        }
+        return { names: items, removed };
+      }
+
+      function formatCertId(index) {
+        const pad = String(index + 1).padStart(3, '0');
+        return `${state.idPrefix || 'CERT-'}${pad}`;
+      }
+
+      function formatDateNice(iso) {
+        if (!iso) return '';
+        const parts = iso.split('-').map(Number);
+        if (parts.length !== 3) return iso;
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        if (isNaN(d.getTime())) return iso;
+        return d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+      }
+
+      function slugify(str) {
+        return (str || 'certificates')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'certificates';
+      }
+
+      function safeFilename(index, name, ext) {
+        const num = String(index + 1).padStart(3, '0');
+        const clean = (name || 'recipient')
+          .replace(/[^a-zA-Z0-9\s_-]/g, '')
+          .trim()
+          .replace(/\s+/g, '_')
+          .slice(0, 48) || 'recipient';
+        return `${num}_${clean}.${ext}`;
+      }
+
+      // Generate subtle paper texture once
+      function getPaperNoise() {
+        if (paperNoiseCanvas) return paperNoiseCanvas;
+        const nc = document.createElement('canvas');
+        nc.width = 240;
+        nc.height = 240;
+        const nctx = nc.getContext('2d');
+        const img = nctx.createImageData(nc.width, nc.height);
+        let seed = 1337;
+        function rand() {
+          seed = (seed * 16807) % 2147483647;
+          return (seed - 1) / 2147483646;
+        }
+        for (let i = 0; i < img.data.length; i += 4) {
+          const v = 220 + Math.floor(rand() * 35);
+          img.data[i] = v;
+          img.data[i + 1] = v - 2;
+          img.data[i + 2] = v - 6;
+          img.data[i + 3] = 16;
+        }
+        nctx.putImageData(img, 0, 0);
+        paperNoiseCanvas = nc;
+        return nc;
+      }
+
+      // Helper: tracked/letter-spaced text centered
+      function drawSpacedText(c, text, cx, y, spacing) {
+        if (!text) return;
+        const chars = Array.from(text);
+        const widths = chars.map(ch => c.measureText(ch).width);
+        const total = widths.reduce((a, b) => a + b, 0) + spacing * Math.max(0, chars.length - 1);
+        let x = cx - total / 2;
+        const prevAlign = c.textAlign;
+        c.textAlign = 'left';
+        for (let i = 0; i < chars.length; i++) {
+          c.fillText(chars[i], x, y);
+          x += widths[i] + spacing;
+        }
+        c.textAlign = prevAlign;
+      }
+
+      // Helper: wrap text into max 2-3 balanced lines
+      function wrapLines(c, text, maxWidth, maxLines) {
+        const words = (text || '').trim().split(/\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const lines = [];
+        let cur = words[0];
+        for (let i = 1; i < words.length; i++) {
+          const test = cur + ' ' + words[i];
+          if (c.measureText(test).width <= maxWidth) {
+            cur = test;
+          } else {
+            lines.push(cur);
+            cur = words[i];
+            if (lines.length === maxLines - 1) {
+              // put remaining in last line
+              const rest = words.slice(i + 1);
+              if (rest.length) cur += ' ' + rest.join(' ');
+              break;
+            }
+          }
+        }
+        lines.push(cur);
+        return lines;
+      }
+
+      // Helper: draw ornamental corner flourish
+      function drawCornerFlourish(c, x, y, sx, sy, color, secondary) {
+        c.save();
+        c.translate(x, y);
+        c.scale(sx, sy);
+
+        c.strokeStyle = color;
+        c.lineWidth = 3.5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(0, 118);
+        c.bezierCurveTo(22, 118, 28, 92, 46, 76);
+        c.bezierCurveTo(64, 60, 82, 48, 118, 0);
+        c.stroke();
+
+        // Inner curl
+        c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(16, 16);
+        c.lineTo(96, 16);
+        c.moveTo(16, 16);
+        c.lineTo(16, 96);
+        c.stroke();
+
+        // Ornamental curves
+        c.beginPath();
+        c.moveTo(18, 72);
+        c.bezierCurveTo(44, 72, 46, 46, 72, 18);
+        c.stroke();
+
+        // Little corner diamond
+        c.fillStyle = secondary || color;
+        c.beginPath();
+        c.moveTo(16, 6);
+        c.lineTo(26, 16);
+        c.lineTo(16, 26);
+        c.lineTo(6, 16);
+        c.closePath();
+        c.fill();
+
+        // Accent dot
+        c.fillStyle = color;
+        c.beginPath();
+        c.arc(46, 46, 5.5, 0, Math.PI * 2);
+        c.fill();
+
+        // Delicate scroll buds
+        c.beginPath();
+        c.arc(108, 16, 4, 0, Math.PI * 2);
+        c.arc(16, 108, 4, 0, Math.PI * 2);
+        c.fill();
+
+        c.restore();
+      }
+
+      // Helper: subtle Guilloché rosette watermark
+      function drawGuilloche(c, cx, cy, rOuter, color, alpha) {
+        c.save();
+        c.globalAlpha = alpha;
+        c.strokeStyle = color;
+        c.lineWidth = 1.6;
+        const petals = 28;
+        for (let ring = 0; ring < 3; ring++) {
+          const r = rOuter * (0.62 + ring * 0.19);
+          const amp = r * 0.08;
+          c.beginPath();
+          for (let i = 0; i <= 360; i++) {
+            const t = (i * Math.PI) / 180;
+            const rad = r + Math.sin(t * petals + ring * 0.6) * amp;
+            const px = cx + Math.cos(t) * rad;
+            const py = cy + Math.sin(t) * rad;
+            if (i === 0) c.moveTo(px, py);
+            else c.lineTo(px, py);
+          }
+          c.closePath();
+          c.stroke();
+        }
+        c.restore();
+      }
+
+      // Helper: embossed metallic seal medallion with ribbons
+      function drawSealMedallion(c, cx, cy, r, pal, showLaurel) {
+        c.save();
+
+        // Tapered swallowtail ribbons behind seal
+        c.shadowColor = 'rgba(0,0,0,0.18)';
+        c.shadowBlur = 12;
+        c.shadowOffsetY = 6;
+        const drawTail = (angle, dx) => {
+          c.save();
+          c.translate(cx + dx, cy + r * 0.35);
+          c.rotate(angle);
+          const rg = c.createLinearGradient(-28, 0, 28, r * 1.4);
+          rg.addColorStop(0, pal.primary);
+          rg.addColorStop(1, '#0e1726');
+          c.fillStyle = rg;
+          c.beginPath();
+          c.moveTo(-26, 0);
+          c.lineTo(26, 0);
+          c.lineTo(30, r * 1.25);
+          c.lineTo(0, r * 0.98);
+          c.lineTo(-30, r * 1.25);
+          c.closePath();
+          c.fill();
+          c.strokeStyle = pal.accentLight;
+          c.lineWidth = 2;
+          c.stroke();
+          c.restore();
+        };
+        drawTail(0.28, -22);
+        drawTail(-0.28, 22);
+
+        // Scalloped metallic outer disc
+        const teeth = 32;
+        const outerR = r;
+        const innerToothR = r * 0.91;
+        const isSlate = pal.id === 'slate';
+        const deepMetal = isSlate ? '#334155' : '#8d6822';
+        const darkerMetal = isSlate ? '#1e293b' : '#7d5b1b';
+        const g = c.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+        g.addColorStop(0, pal.accentLight);
+        g.addColorStop(0.32, pal.accent);
+        g.addColorStop(0.68, deepMetal);
+        g.addColorStop(1, pal.accentLight);
+
+        c.fillStyle = g;
+        c.beginPath();
+        for (let i = 0; i <= teeth * 2; i++) {
+          const ang = (i * Math.PI) / teeth;
+          const rad = i % 2 === 0 ? outerR : innerToothR;
+          const px = cx + Math.cos(ang) * rad;
+          const py = cy + Math.sin(ang) * rad;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.fill();
+
+        c.shadowColor = 'transparent';
+
+        // Inner circular face
+        const faceG = c.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.08, cx, cy, r * 0.8);
+        faceG.addColorStop(0, pal.accentLight);
+        faceG.addColorStop(0.45, pal.accent);
+        faceG.addColorStop(1, darkerMetal);
+        c.fillStyle = faceG;
+        c.beginPath();
+        c.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+        c.fill();
+
+        // Crisp concentric rings
+        c.strokeStyle = 'rgba(255,255,255,0.55)';
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+        c.stroke();
+
+        c.strokeStyle = 'rgba(60,40,8,0.45)';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.arc(cx, cy, r * 0.65, 0, Math.PI * 2);
+        c.stroke();
+
+        // Subtle laurel sprigs around star if enabled
+        if (showLaurel) {
+          c.fillStyle = '#fff9e6';
+          for (const side of [-1, 1]) {
+            for (let i = 0; i < 6; i++) {
+              const a = Math.PI * 0.78 - i * 0.24;
+              const lx = cx + Math.cos(a) * r * 0.44 * side;
+              const ly = cy + Math.sin(a) * r * 0.44;
+              c.save();
+              c.translate(lx, ly);
+              c.rotate((side * (Math.PI / 2 - a)) + side * 0.35);
+              c.beginPath();
+              c.ellipse(0, 0, r * 0.045, r * 0.095, 0, 0, Math.PI * 2);
+              c.fill();
+              c.restore();
+            }
+          }
+        }
+
+        // Center 5-point star
+        c.fillStyle = '#fff9e8';
+        c.beginPath();
+        const starOuter = showLaurel ? r * 0.22 : r * 0.30;
+        const starInner = starOuter * 0.44;
+        for (let i = 0; i < 10; i++) {
+          const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+          const rad = i % 2 === 0 ? starOuter : starInner;
+          const px = cx + Math.cos(ang) * rad;
+          const py = cy + Math.sin(ang) * rad;
+          if (i === 0) c.moveTo(px, py);
+          else c.lineTo(px, py);
+        }
+        c.closePath();
+        c.fill();
+
+        c.restore();
+      }
+
+      // Helper: subtle procedural handwritten signature based on signatory name
+      function drawSignature(c, name, cx, baselineY, color) {
+        if (!name || !state.autoSig) return;
+        let hash = 0;
+        for (let i = 0; i < name.length; i++) {
+          hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+        }
+        const seedRand = () => {
+          hash = (hash * 1664525 + 1013904223) | 0;
+          return ((hash >>> 0) / 4294967295);
+        };
+
+        c.save();
+        c.strokeStyle = color;
+        c.lineCap = 'round';
+        c.lineJoin = 'round';
+
+        const width = Math.min(260, 140 + name.length * 6);
+        let x = cx - width / 2;
+        const y0 = baselineY - 22;
+
+        // Initial sweeping capital loop
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.moveTo(x + 6, y0 + 18);
+        c.bezierCurveTo(x - 10, y0 - 38, x + 56, y0 - 46, x + 36, y0 + 6);
+        c.bezierCurveTo(x + 28, y0 + 24, x + 16, y0 + 22, x + 46, y0 + 8);
+        c.stroke();
+
+        // Connected cursive waves
+        c.lineWidth = 2.6;
+        c.beginPath();
+        let px = x + 44;
+        let py = y0 + 8;
+        c.moveTo(px, py);
+        const loops = Math.max(5, Math.min(11, Math.floor(name.length * 0.65)));
+        const step = (width - 52) / loops;
+        for (let i = 0; i < loops; i++) {
+          const h = (i % 3 === 1 ? -28 : -14) - seedRand() * 14;
+          const cp1x = px + step * 0.3;
+          const cp1y = py + h;
+          const cp2x = px + step * 0.72;
+          const cp2y = py + 8 + seedRand() * 8;
+          px += step;
+          py = y0 + 6 + (seedRand() - 0.5) * 10;
+          c.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, px, py);
+        }
+        c.stroke();
+
+        // Flourish tail underline
+        c.lineWidth = 2.0;
+        c.beginPath();
+        c.moveTo(cx - width * 0.42, baselineY - 6);
+        c.quadraticCurveTo(cx + width * 0.05, baselineY - 14, cx + width * 0.44, baselineY - 5);
+        c.stroke();
+
+        c.restore();
+      }
+
+      // Helper: diamond ornamental rule
+      function drawOrnamentalRule(c, cx, y, halfW, color) {
+        c.save();
+        c.strokeStyle = color;
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(cx - halfW, y);
+        c.lineTo(cx - 22, y);
+        c.moveTo(cx + 22, y);
+        c.lineTo(cx + halfW, y);
+        c.stroke();
+
+        c.fillStyle = color;
+        c.beginPath();
+        c.moveTo(cx, y - 9);
+        c.lineTo(cx + 9, y);
+        c.lineTo(cx, y + 9);
+        c.lineTo(cx - 9, y);
+        c.closePath();
+        c.fill();
+
+        c.beginPath();
+        c.arc(cx - 22, y, 2.8, 0, Math.PI * 2);
+        c.arc(cx + 22, y, 2.8, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      // Helper: font family by name style
+      function getRecipientFont(sizePx) {
+        if (state.nameStyle === 'sans') {
+          return `600 ${sizePx}px system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+        }
+        if (state.nameStyle === 'serif') {
+          return `700 ${sizePx}px Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, 'Times New Roman', serif`;
+        }
+        return `italic 600 ${sizePx}px 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, 'Times New Roman', serif`;
+      }
+
+      // Helper: crisp concave 4-point sparkle star for Student Ambassadors badge
+      function drawMsaSparkle(c, cx, cy, r, fillStyle) {
+        c.save();
+        c.fillStyle = fillStyle;
+        const inner = r * 0.28;
+        c.beginPath();
+        c.moveTo(cx, cy - r);
+        c.quadraticCurveTo(cx + inner, cy - inner, cx + r, cy);
+        c.quadraticCurveTo(cx + inner, cy + inner, cx, cy + r);
+        c.quadraticCurveTo(cx - inner, cy + inner, cx - r, cy);
+        c.quadraticCurveTo(cx - inner, cy - inner, cx, cy - r);
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+
+      // Helper: high-res circular Student Ambassadors badge overlapping bottom-right corner
+      function drawMsaBadge(c, cx, cy, r) {
+        const sans = `system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+        c.save();
+
+        // White outer circular disc with soft realistic drop shadow
+        c.save();
+        c.shadowColor = 'rgba(0, 0, 0, 0.16)';
+        c.shadowBlur = 38;
+        c.shadowOffsetX = 0;
+        c.shadowOffsetY = 12;
+        c.fillStyle = '#ffffff';
+        c.beginPath();
+        c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+
+        // Subtle rim border
+        c.strokeStyle = 'rgba(0, 0, 0, 0.06)';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.stroke();
+
+        // Clipped upper artwork dome
+        const artR = r * 0.84;
+        const artBottomY = cy + r * 0.30;
+        c.save();
+        c.beginPath();
+        c.arc(cx, cy, artR, Math.PI, 0, false);
+        c.lineTo(cx + artR, artBottomY);
+        c.lineTo(cx - artR, artBottomY);
+        c.closePath();
+        c.clip();
+
+        // Soft glowing base (lime-green lower glow to crisp white top)
+        const domeG = c.createLinearGradient(cx - artR, cy - artR, cx + artR, artBottomY);
+        domeG.addColorStop(0, '#fcfefc');
+        domeG.addColorStop(0.32, '#e6f5c8');
+        domeG.addColorStop(0.70, '#a6de86');
+        domeG.addColorStop(1, '#68b99d');
+        c.fillStyle = domeG;
+        c.fillRect(cx - artR, cy - artR, artR * 2, artR + r * 0.34);
+
+        // Right-upper teal gradient sector
+        const tealG = c.createLinearGradient(cx - 10, cy - artR, cx + artR, artBottomY - 20);
+        tealG.addColorStop(0, '#2a6f75');
+        tealG.addColorStop(0.55, '#489f9b');
+        tealG.addColorStop(1, 'rgba(130, 210, 175, 0.25)');
+        c.fillStyle = tealG;
+        c.beginPath();
+        c.moveTo(cx - r * 0.14, cy - artR);
+        c.lineTo(cx + artR, cy - artR);
+        c.lineTo(cx + artR, artBottomY);
+        c.lineTo(cx - r * 0.14, artBottomY);
+        c.closePath();
+        c.fill();
+
+        // Subtle curved white/lime fade along bottom edge of dome
+        const fadeG = c.createLinearGradient(cx, cy - r * 0.15, cx, artBottomY);
+        fadeG.addColorStop(0, 'rgba(255,255,255,0)');
+        fadeG.addColorStop(0.72, 'rgba(232,248,210,0.62)');
+        fadeG.addColorStop(1, '#ffffff');
+        c.fillStyle = fadeG;
+        c.fillRect(cx - artR, cy - r * 0.15, artR * 2, r * 0.48);
+
+        // Center-left vertical deep-teal ribbon slice behind sparkles
+        const sliceG = c.createLinearGradient(cx - r * 0.16, cy - artR, cx - r * 0.16, artBottomY);
+        sliceG.addColorStop(0, '#13474f');
+        sliceG.addColorStop(0.55, '#1d6970');
+        sliceG.addColorStop(1, 'rgba(62, 160, 152, 0.15)');
+        c.fillStyle = sliceG;
+        c.fillRect(cx - r * 0.16, cy - artR, r * 0.28, artR + r * 0.30);
+
+        // Upper-left white-tinted crescent behind small teal star
+        const softLeft = c.createRadialGradient(cx - r * 0.42, cy - r * 0.42, 6, cx - r * 0.38, cy - r * 0.32, r * 0.65);
+        softLeft.addColorStop(0, 'rgba(255,255,255,0.92)');
+        softLeft.addColorStop(0.65, 'rgba(230,247,196,0.35)');
+        softLeft.addColorStop(1, 'rgba(230,247,196,0)');
+        c.fillStyle = softLeft;
+        c.fillRect(cx - artR, cy - artR, artR * 0.92, artR + r * 0.34);
+
+        // Large central golden sparkle
+        const goldG = c.createLinearGradient(cx - r * 0.1, cy - r * 0.45, cx + r * 0.35, cy + r * 0.2);
+        goldG.addColorStop(0, '#ffef8a');
+        goldG.addColorStop(0.52, '#ffd043');
+        goldG.addColorStop(1, '#f0a61f');
+        drawMsaSparkle(c, cx + r * 0.04, cy - r * 0.10, r * 0.34, goldG);
+
+        // Upper-left dark teal sparkle
+        const tealStarG = c.createLinearGradient(cx - r * 0.42, cy - r * 0.48, cx - r * 0.10, cy - r * 0.12);
+        tealStarG.addColorStop(0, '#32b3aa');
+        tealStarG.addColorStop(1, '#0e5861');
+        drawMsaSparkle(c, cx - r * 0.26, cy - r * 0.30, r * 0.19, tealStarG);
+
+        // Lower-left small cyan sparkle
+        drawMsaSparkle(c, cx - r * 0.34, cy + r * 0.08, r * 0.10, '#2bb3ab');
+
+        // Lower-right small gold sparkle
+        drawMsaSparkle(c, cx + r * 0.34, cy + r * 0.08, r * 0.11, '#ffd452');
+
+        c.restore();
+
+        // Clean circular lower white band for wordmarks (clipped to outer disc)
+        c.save();
+        c.beginPath();
+        c.arc(cx, cy, r - 1, 0, Math.PI * 2);
+        c.clip();
+        c.fillStyle = '#ffffff';
+        c.fillRect(cx - r, artBottomY - 4, r * 2, r * 0.85);
+        c.restore();
+
+        // "Student Ambassadors" label
+        c.textAlign = 'center';
+        c.font = `700 ${Math.round(r * 0.125)}px ${sans}`;
+        c.fillStyle = '#202428';
+        c.fillText('Student Ambassadors', cx, cy + r * 0.50);
+
+        // Microsoft 4-color window grid + wordmark
+        const sq = r * 0.056;
+        const gap = r * 0.011;
+        const iconW = sq * 2 + gap;
+        const wordFont = `500 ${Math.round(r * 0.112)}px ${sans}`;
+        c.font = wordFont;
+        const wordW = c.measureText('Microsoft').width;
+        const groupGap = r * 0.036;
+        const totalW = iconW + groupGap + wordW;
+        const startX = cx - totalW / 2;
+        const iconY = cy + r * 0.605;
+
+        c.fillStyle = '#f25022';
+        c.fillRect(startX, iconY, sq, sq);
+        c.fillStyle = '#7fba00';
+        c.fillRect(startX + sq + gap, iconY, sq, sq);
+        c.fillStyle = '#00a4ef';
+        c.fillRect(startX, iconY + sq + gap, sq, sq);
+        c.fillStyle = '#ffb900';
+        c.fillRect(startX + sq + gap, iconY + sq + gap, sq, sq);
+
+        c.textAlign = 'left';
+        c.fillStyle = '#6d6f73';
+        c.fillText('Microsoft', startX + iconW + groupGap, iconY + sq * 1.72);
+
+        c.restore();
+      }
+
+      // Dedicated renderer for the two provided Student Ambassadors templates
+      function drawMsaTemplate(targetCtx, recipientName, certIndex, variant) {
+        const W = 2000;
+        const H = 1414;
+        const isEmerald = variant === 'emerald';
+        const sans = `system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+        const serif = `Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, 'Times New Roman', serif`;
+        const mono = `ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace`;
+
+        targetCtx.save();
+        targetCtx.clearRect(0, 0, W, H);
+
+        // 1. Layered geometric gradient frame
+        if (!isEmerald) {
+          // Base cool off-white
+          targetCtx.fillStyle = '#f4f4f6';
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Left vertical gradient ribbon (plum -> magenta -> blush pink -> off-white)
+          const leftG = targetCtx.createLinearGradient(0, 0, 0, H);
+          leftG.addColorStop(0.00, '#69246a');
+          leftG.addColorStop(0.14, '#a839ac');
+          leftG.addColorStop(0.27, '#d666c3');
+          leftG.addColorStop(0.41, '#f8a6bd');
+          leftG.addColorStop(0.56, '#fbcace');
+          leftG.addColorStop(0.72, '#f6e2e5');
+          leftG.addColorStop(0.86, '#f4f4f6');
+          leftG.addColorStop(1.00, '#f4f4f6');
+          targetCtx.fillStyle = leftG;
+          targetCtx.fillRect(0, 0, 880, H);
+
+          // Top-left solid plum architectural cap
+          const topLeftG = targetCtx.createLinearGradient(0, 0, 880, 0);
+          topLeftG.addColorStop(0, '#672268');
+          topLeftG.addColorStop(1, '#752978');
+          targetCtx.fillStyle = topLeftG;
+          targetCtx.fillRect(0, 0, 880, 145);
+
+          // Top-middle to right horizontal blush-to-magenta band
+          const topBandG = targetCtx.createLinearGradient(880, 0, 1920, 0);
+          topBandG.addColorStop(0.00, '#f8eef1');
+          topBandG.addColorStop(0.28, '#fdbcc3');
+          topBandG.addColorStop(0.64, '#d160c0');
+          topBandG.addColorStop(0.86, '#a93aae');
+          topBandG.addColorStop(1.00, '#7d2a80');
+          targetCtx.fillStyle = topBandG;
+          targetCtx.fillRect(880, 0, W - 880, 320);
+
+          // Right-top deep plum corner block (hard vertical edge like screenshot 1)
+          const trG = targetCtx.createLinearGradient(1830, 0, W, 520);
+          trG.addColorStop(0, '#752878');
+          trG.addColorStop(1, '#8c318f');
+          targetCtx.fillStyle = trG;
+          targetCtx.fillRect(1830, 0, W - 1830, 525);
+
+          // Right lower vertical gradient ribbon
+          const rightG = targetCtx.createLinearGradient(0, 525, 0, H);
+          rightG.addColorStop(0.00, '#f7c7d1');
+          rightG.addColorStop(0.38, '#cb69ce');
+          rightG.addColorStop(0.74, '#e0aee5');
+          rightG.addColorStop(1.00, '#eee3f0');
+          targetCtx.fillStyle = rightG;
+          targetCtx.fillRect(1830, 525, W - 1830, H - 525);
+
+          // Subtle bottom soft tint
+          const botG = targetCtx.createLinearGradient(0, 1210, 0, H);
+          botG.addColorStop(0, 'rgba(244,244,246,0)');
+          botG.addColorStop(1, '#eeeaef');
+          targetCtx.fillStyle = botG;
+          targetCtx.fillRect(0, 1210, W, H - 1210);
+        } else {
+          // MSA Emerald (deep slate-teal, turquoise, luminous lime-yellow & soft sage)
+          targetCtx.fillStyle = '#f4f5f7';
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Left full-height teal panel
+          const leftTealG = targetCtx.createLinearGradient(0, 0, 0, H);
+          leftTealG.addColorStop(0.00, '#2e595e');
+          leftTealG.addColorStop(0.36, '#356568');
+          leftTealG.addColorStop(0.72, '#356e70');
+          leftTealG.addColorStop(1.00, '#3a7574');
+          targetCtx.fillStyle = leftTealG;
+          targetCtx.fillRect(0, 0, 835, H);
+
+          // Glowing turquoise-to-lime inner-left vertical strip peeking beneath card edge
+          const leftGlowG = targetCtx.createLinearGradient(0, 320, 0, H);
+          leftGlowG.addColorStop(0.00, 'rgba(54, 152, 148, 0.0)');
+          leftGlowG.addColorStop(0.24, '#5bc4b3');
+          leftGlowG.addColorStop(0.54, '#e6f5aa');
+          leftGlowG.addColorStop(0.78, '#b5d694');
+          leftGlowG.addColorStop(1.00, '#6a967a');
+          targetCtx.fillStyle = leftGlowG;
+          targetCtx.fillRect(0, 320, 175, H - 320);
+
+          // Seamless bottom margin strip across card bottom behind "Presented by"
+          const blFade = targetCtx.createLinearGradient(0, 1186, 0, H);
+          blFade.addColorStop(0, '#f4f5f7');
+          blFade.addColorStop(1, '#eceff0');
+          targetCtx.fillStyle = blFade;
+          targetCtx.fillRect(0, 1186, 1810, H - 1186);
+
+          // Top-middle to top-right luminous white -> lime -> teal band
+          const topG = targetCtx.createLinearGradient(835, 0, W, 0);
+          topG.addColorStop(0.00, '#f3f5f5');
+          topG.addColorStop(0.14, '#eaf1d2');
+          topG.addColorStop(0.38, '#b5e39e');
+          topG.addColorStop(0.68, '#4ea99f');
+          topG.addColorStop(1.00, '#2e6362');
+          targetCtx.fillStyle = topG;
+          targetCtx.fillRect(835, 0, W - 835, 320);
+
+          // Right vertical gradient strip aligned seamlessly at y=320
+          const rightG = targetCtx.createLinearGradient(0, 320, 0, H);
+          rightG.addColorStop(0.00, '#367572');
+          rightG.addColorStop(0.32, '#6cb49a');
+          rightG.addColorStop(0.64, '#a2cc8c');
+          rightG.addColorStop(0.86, '#dff0a6');
+          rightG.addColorStop(1.00, '#96be8b');
+          targetCtx.fillStyle = rightG;
+          targetCtx.fillRect(1810, 320, W - 1810, H - 320);
+
+          // Soft right-bottom glow
+          const brFade = targetCtx.createLinearGradient(1680, H, 1980, H - 180);
+          brFade.addColorStop(0, 'rgba(244,245,247,0)');
+          brFade.addColorStop(1, 'rgba(154,194,140,0.45)');
+          targetCtx.fillStyle = brFade;
+          targetCtx.fillRect(1600, 1180, 400, 234);
+        }
+
+        // 2. Crisp inner off-white certificate card
+        const cardX = 136;
+        const cardY = 118;
+        const cardW = isEmerald ? 1728 : 1776;
+        const cardH = isEmerald ? 1068 : 1094;
+
+        targetCtx.save();
+        targetCtx.shadowColor = 'rgba(0, 0, 0, 0.06)';
+        targetCtx.shadowBlur = 24;
+        targetCtx.shadowOffsetY = 6;
+        targetCtx.fillStyle = '#f5f5f7';
+        targetCtx.fillRect(cardX, cardY, cardW, cardH);
+        targetCtx.restore();
+
+        const centerX = cardX + cardW / 2;
+
+        // 3. Header (Organization / Program name)
+        const orgText = (state.orgName || 'Microsoft Student Ambassadors').trim();
+        if (!isEmerald) {
+          // Left-aligned iconic split typography ("Microsoft" bold sans + rest bold serif)
+          const spaceIdx = orgText.indexOf(' ');
+          const firstWord = spaceIdx > 0 ? orgText.slice(0, spaceIdx) : orgText;
+          const restWords = spaceIdx > 0 ? orgText.slice(spaceIdx) : '';
+          targetCtx.textAlign = 'left';
+          targetCtx.fillStyle = '#0c0d0f';
+          let hSize = 68;
+          targetCtx.font = `700 ${hSize}px ${sans}`;
+          let w1 = targetCtx.measureText(firstWord).width;
+          targetCtx.font = `700 ${hSize - 2}px ${serif}`;
+          let w2 = restWords ? targetCtx.measureText(restWords).width : 0;
+          while (w1 + w2 > cardW - 220 && hSize > 38) {
+            hSize -= 2;
+            targetCtx.font = `700 ${hSize}px ${sans}`;
+            w1 = targetCtx.measureText(firstWord).width;
+            targetCtx.font = `700 ${hSize - 2}px ${serif}`;
+            w2 = restWords ? targetCtx.measureText(restWords).width : 0;
+          }
+          targetCtx.font = `700 ${hSize}px ${sans}`;
+          targetCtx.fillText(firstWord, cardX + 112, cardY + 148);
+          if (restWords) {
+            targetCtx.font = `700 ${hSize - 2}px ${serif}`;
+            targetCtx.fillText(restWords, cardX + 112 + w1, cardY + 148);
+          }
+        } else {
+          // Centered clean medium sans header
+          targetCtx.textAlign = 'center';
+          targetCtx.fillStyle = '#1e2125';
+          let hSize = 58;
+          targetCtx.font = `500 ${hSize}px ${sans}`;
+          while (targetCtx.measureText(orgText).width > cardW - 180 && hSize > 34) {
+            hSize -= 2;
+            targetCtx.font = `500 ${hSize}px ${sans}`;
+          }
+          targetCtx.fillText(orgText, centerX, cardY + 162);
+        }
+
+        // 4. "This certificate is presented to:"
+        targetCtx.textAlign = 'center';
+        targetCtx.font = `400 38px ${sans}`;
+        targetCtx.fillStyle = '#26292d';
+        targetCtx.fillText('This certificate is presented to:', centerX, isEmerald ? cardY + 344 : cardY + 362);
+
+        // 5. Recipient Name (large bold auto-scaled)
+        const displayName = (recipientName || 'Recipient Name').trim();
+        let nameSize = isEmerald ? 114 : 108;
+        const maxNameW = cardW - 180;
+        const pickFont = sz => {
+          if (state.nameStyle === 'serif') return `700 ${sz}px ${serif}`;
+          if (state.nameStyle === 'italic-serif') return `italic 700 ${sz}px ${serif}`;
+          return `800 ${sz}px ${sans}`;
+        };
+        targetCtx.font = pickFont(nameSize);
+        while (targetCtx.measureText(displayName).width > maxNameW && nameSize > 48) {
+          nameSize -= 4;
+          targetCtx.font = pickFont(nameSize);
+        }
+        targetCtx.fillStyle = '#0c0d0f';
+        targetCtx.fillText(displayName, centerX, isEmerald ? cardY + 482 : cardY + 492);
+
+        // 6. Recognition statement + Event Name
+        const desc = (state.description || '').trim();
+        let ev = (state.eventName || '').trim();
+        if (ev && !/[.!?]$/.test(ev)) ev += '.';
+        const fullBody = [desc, ev].filter(Boolean).join(' ');
+        if (fullBody) {
+          targetCtx.font = `400 38px ${sans}`;
+          targetCtx.fillStyle = '#23262a';
+          const bodyLines = wrapLines(targetCtx, fullBody, 1140, 4);
+          const bodyStartY = isEmerald ? cardY + 622 : cardY + 656;
+          bodyLines.forEach((line, idx) => {
+            targetCtx.fillText(line, centerX, bodyStartY + idx * 54);
+          });
+        }
+
+        // 7. Bottom-left Date
+        const dateText = (state.eventDate || '').trim();
+        if (dateText) {
+          const dx = cardX + 112;
+          const dy = isEmerald ? cardY + 952 : cardY + 976;
+          targetCtx.textAlign = 'left';
+          if (!isEmerald) {
+            targetCtx.font = `700 34px ${sans}`;
+            targetCtx.fillStyle = '#111214';
+            targetCtx.fillText('Date: ', dx, dy);
+            const labelW = targetCtx.measureText('Date: ').width;
+            targetCtx.font = `400 34px ${sans}`;
+            targetCtx.fillStyle = '#1c1e21';
+            targetCtx.fillText(dateText, dx + labelW, dy);
+          } else {
+            targetCtx.font = `400 34px ${sans}`;
+            targetCtx.fillStyle = '#222529';
+            targetCtx.fillText(`Date: ${dateText}`, dx, dy);
+          }
+        }
+
+        // 8. Optional "Presented by" footer centered below inner card
+        if (state.showPresentedBy) {
+          const pName = (state.sig1Name || '').trim();
+          const pTitle = (state.sig1Title || '').trim();
+          if (pName || pTitle) {
+            targetCtx.textAlign = 'center';
+            targetCtx.font = `400 24px ${sans}`;
+            targetCtx.fillStyle = '#383c42';
+            targetCtx.fillText('Presented by', W / 2, cardY + cardH + 62);
+            if (pName) {
+              targetCtx.font = `700 35px ${sans}`;
+              targetCtx.fillStyle = '#141618';
+              targetCtx.fillText(pName, W / 2, cardY + cardH + 108);
+            }
+            if (pTitle) {
+              targetCtx.font = `400 22px ${sans}`;
+              targetCtx.fillStyle = '#40444a';
+              targetCtx.fillText(pTitle, W / 2, cardY + cardH + 144);
+            }
+          }
+        }
+
+        // 9. Optional circular Student Ambassadors badge overlapping bottom-right corner
+        if (state.showMsaBadge) {
+          const badgeR = isEmerald ? 174 : 180;
+          const badgeX = isEmerald ? 1612 : 1656;
+          const badgeY = isEmerald ? 1138 : 1146;
+          drawMsaBadge(targetCtx, badgeX, badgeY, badgeR);
+        }
+
+        // 10. Optional subtle Certificate ID
+        if (state.includeId) {
+          targetCtx.textAlign = 'left';
+          targetCtx.font = `500 18px ${mono}`;
+          targetCtx.fillStyle = '#5a5f66';
+          targetCtx.globalAlpha = 0.78;
+          targetCtx.fillText(`ID: ${formatCertId(certIndex)}`, cardX, cardY + cardH + 56);
+          targetCtx.globalAlpha = 1;
+        }
+
+        targetCtx.restore();
+      }
+
+      // Core high-res Certificate Renderer (2000 × 1414)
+      function renderCertificate(targetCtx, recipientName, certIndex) {
+        if (!customBgImage && state.templateId === 'msa-magenta') {
+          drawMsaTemplate(targetCtx, recipientName, certIndex, 'magenta');
+          return;
+        }
+        if (!customBgImage && state.templateId === 'msa-emerald') {
+          drawMsaTemplate(targetCtx, recipientName, certIndex, 'emerald');
+          return;
+        }
+
+        const W = 2000;
+        const H = 1414;
+        const pal = getPalette();
+        const tpl = state.templateId;
+        const serif = `Georgia, 'Palatino Linotype', 'Book Antiqua', Palatino, 'Times New Roman', serif`;
+        const sans = `system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
+        const mono = `ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace`;
+
+        targetCtx.save();
+        targetCtx.clearRect(0, 0, W, H);
+
+        // Background layer
+        let textCenterX = W / 2;
+        let contentMaxW = 1460;
+        let darkInk = pal.primary;
+        let mutedInk = pal.muted;
+        let accentInk = pal.accent;
+        let sealPos = { x: W / 2, y: 1126, r: 86, laurel: false };
+
+        if (customBgImage) {
+          // Draw uploaded custom template covering canvas
+          const iw = customBgImage.width;
+          const ih = customBgImage.height;
+          const scale = Math.max(W / iw, H / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          targetCtx.drawImage(customBgImage, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        } else if (tpl === 'classic-gold') {
+          // Warm ivory parchment gradient
+          const bg = targetCtx.createRadialGradient(W / 2, H * 0.42, 160, W / 2, H / 2, W * 0.72);
+          bg.addColorStop(0, '#fffdf7');
+          bg.addColorStop(0.68, '#faf5e8');
+          bg.addColorStop(1, '#f0e7d0');
+          targetCtx.fillStyle = bg;
+          targetCtx.fillRect(0, 0, W, H);
+
+          const pat = targetCtx.createPattern(getPaperNoise(), 'repeat');
+          targetCtx.fillStyle = pat;
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Watermark rosette behind name area
+          drawGuilloche(targetCtx, W / 2, 650, 360, pal.accent, 0.065);
+
+          // Outer thick & thin borders
+          targetCtx.strokeStyle = pal.primary;
+          targetCtx.lineWidth = 10;
+          targetCtx.strokeRect(56, 56, W - 112, H - 112);
+
+          targetCtx.strokeStyle = pal.accent;
+          targetCtx.lineWidth = 4;
+          targetCtx.strokeRect(82, 82, W - 164, H - 164);
+
+          targetCtx.strokeStyle = pal.accent;
+          targetCtx.lineWidth = 1.6;
+          targetCtx.strokeRect(98, 98, W - 196, H - 196);
+
+          // Corner flourishes
+          drawCornerFlourish(targetCtx, 98, 98, 1, 1, pal.accent, pal.primary);
+          drawCornerFlourish(targetCtx, W - 98, 98, -1, 1, pal.accent, pal.primary);
+          drawCornerFlourish(targetCtx, 98, H - 98, 1, -1, pal.accent, pal.primary);
+          drawCornerFlourish(targetCtx, W - 98, H - 98, -1, -1, pal.accent, pal.primary);
+
+        } else if (tpl === 'modern-exec') {
+          // Crisp alabaster white
+          targetCtx.fillStyle = '#fcfcfd';
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Left architectural side panel
+          const sg = targetCtx.createLinearGradient(0, 0, 0, H);
+          sg.addColorStop(0, pal.primary);
+          sg.addColorStop(1, '#0f172a');
+          targetCtx.fillStyle = sg;
+          targetCtx.fillRect(0, 0, 290, H);
+
+          // Subtle diagonal geometric lines in side band
+          targetCtx.save();
+          targetCtx.beginPath();
+          targetCtx.rect(0, 0, 290, H);
+          targetCtx.clip();
+          targetCtx.strokeStyle = pal.accentLight;
+          targetCtx.globalAlpha = 0.12;
+          targetCtx.lineWidth = 2;
+          for (let y = -200; y < H + 300; y += 54) {
+            targetCtx.beginPath();
+            targetCtx.moveTo(-20, y);
+            targetCtx.lineTo(310, y - 220);
+            targetCtx.stroke();
+          }
+          targetCtx.restore();
+
+          // Gold vertical seam accent
+          targetCtx.fillStyle = pal.accent;
+          targetCtx.fillRect(290, 0, 12, H);
+
+          // Crisp hairline outer frame on right canvas
+          targetCtx.strokeStyle = 'rgba(15, 23, 42, 0.12)';
+          targetCtx.lineWidth = 2;
+          targetCtx.strokeRect(356, 68, W - 424, H - 136);
+
+          // Watermark subtle circle on right area
+          drawGuilloche(targetCtx, 1145, 650, 340, pal.accent, 0.045);
+
+          // Minimal emblem in side band top
+          drawSealMedallion(targetCtx, 145, 250, 82, pal, false);
+
+          // Vertical year/brand mark in side band bottom
+          targetCtx.save();
+          targetCtx.translate(145, H - 220);
+          targetCtx.rotate(-Math.PI / 2);
+          targetCtx.font = `600 22px ${sans}`;
+          targetCtx.fillStyle = pal.accentLight;
+          targetCtx.globalAlpha = 0.78;
+          drawSpacedText(targetCtx, 'OFFICIAL CREDENTIAL', 0, 8, 8);
+          targetCtx.restore();
+
+          textCenterX = 1145;
+          contentMaxW = 1280;
+          sealPos = { x: 1145, y: 1126, r: 68, laurel: false };
+
+        } else if (tpl === 'emerald-laurel') {
+          const bg = targetCtx.createRadialGradient(W / 2, H / 2, 180, W / 2, H / 2, W * 0.74);
+          bg.addColorStop(0, '#ffffff');
+          bg.addColorStop(0.7, '#f6f8f4');
+          bg.addColorStop(1, '#e7ece5');
+          targetCtx.fillStyle = bg;
+          targetCtx.fillRect(0, 0, W, H);
+
+          const pat = targetCtx.createPattern(getPaperNoise(), 'repeat');
+          targetCtx.fillStyle = pat;
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Rich inner border bands
+          targetCtx.fillStyle = pal.primary;
+          targetCtx.fillRect(42, 42, W - 84, 22);
+          targetCtx.fillRect(42, H - 64, W - 84, 22);
+          targetCtx.fillRect(42, 42, 22, H - 84);
+          targetCtx.fillRect(W - 64, 42, 22, H - 84);
+
+          targetCtx.strokeStyle = pal.accent;
+          targetCtx.lineWidth = 4;
+          targetCtx.strokeRect(84, 84, W - 168, H - 168);
+
+          targetCtx.strokeStyle = pal.primary;
+          targetCtx.globalAlpha = 0.25;
+          targetCtx.lineWidth = 2;
+          targetCtx.strokeRect(102, 102, W - 204, H - 204);
+          targetCtx.globalAlpha = 1;
+
+          drawGuilloche(targetCtx, W / 2, 650, 380, pal.primary, 0.04);
+
+          // Corner geometric leaves
+          drawCornerFlourish(targetCtx, 98, 98, 0.85, 0.85, pal.primary, pal.accent);
+          drawCornerFlourish(targetCtx, W - 98, 98, -0.85, 0.85, pal.primary, pal.accent);
+          drawCornerFlourish(targetCtx, 98, H - 98, 0.85, -0.85, pal.primary, pal.accent);
+          drawCornerFlourish(targetCtx, W - 98, H - 98, -0.85, -0.85, pal.primary, pal.accent);
+
+          sealPos = { x: W / 2, y: 1126, r: 90, laurel: true };
+
+        } else if (tpl === 'royal-indigo') {
+          targetCtx.fillStyle = '#faf9f6';
+          targetCtx.fillRect(0, 0, W, H);
+
+          const pat = targetCtx.createPattern(getPaperNoise(), 'repeat');
+          targetCtx.fillStyle = pat;
+          targetCtx.fillRect(0, 0, W, H);
+
+          // Top royal ribbon header bar
+          const tg = targetCtx.createLinearGradient(0, 0, W, 240);
+          tg.addColorStop(0, pal.primary);
+          tg.addColorStop(0.5, pal.primary);
+          tg.addColorStop(1, '#101324');
+          targetCtx.fillStyle = tg;
+          targetCtx.fillRect(0, 0, W, 196);
+
+          // Gold bottom edge of header bar
+          targetCtx.fillStyle = pal.accent;
+          targetCtx.fillRect(0, 196, W, 10);
+
+          // Bottom royal slim band
+          targetCtx.fillStyle = pal.primary;
+          targetCtx.fillRect(0, H - 36, W, 36);
+          targetCtx.fillStyle = pal.accent;
+          targetCtx.fillRect(0, H - 44, W, 8);
+
+          // Outer frame below header
+          targetCtx.strokeStyle = pal.accent;
+          targetCtx.lineWidth = 3;
+          targetCtx.strokeRect(72, 238, W - 144, H - 320);
+
+          drawGuilloche(targetCtx, W / 2, 690, 340, pal.accent, 0.055);
+          sealPos = { x: W / 2, y: 1126, r: 84, laurel: true };
+        }
+
+        // ---- Typography & Content ----
+        const isRoyal = !customBgImage && tpl === 'royal-indigo';
+
+        // 1. Organization Name
+        targetCtx.textAlign = 'center';
+        const orgText = (state.orgName || '').toUpperCase().trim();
+        if (orgText) {
+          if (isRoyal) {
+            targetCtx.font = `600 28px ${sans}`;
+            targetCtx.fillStyle = pal.accentLight;
+            drawSpacedText(targetCtx, orgText, textCenterX, 110, 9);
+          } else {
+            targetCtx.font = `700 25px ${sans}`;
+            targetCtx.fillStyle = accentInk;
+            drawSpacedText(targetCtx, orgText, textCenterX, tpl === 'modern-exec' ? 185 : 195, 9);
+          }
+        }
+
+        // 2. Main Heading: CERTIFICATE
+        const headingY = isRoyal ? 350 : (tpl === 'modern-exec' ? 308 : 322);
+        targetCtx.font = `700 92px ${serif}`;
+        targetCtx.fillStyle = darkInk;
+        drawSpacedText(targetCtx, 'CERTIFICATE', textCenterX, headingY, 14);
+
+        // 3. Subtitle: OF PARTICIPATION / ACHIEVEMENT / etc.
+        const certType = getCertType().toUpperCase();
+        targetCtx.font = `600 32px ${sans}`;
+        targetCtx.fillStyle = accentInk;
+        drawSpacedText(targetCtx, certType, textCenterX, headingY + 60, 12);
+
+        // Ornamental divider
+        drawOrnamentalRule(targetCtx, textCenterX, headingY + 102, 220, pal.accent);
+
+        // 4. "THIS IS PROUDLY PRESENTED TO"
+        targetCtx.font = `500 24px ${sans}`;
+        targetCtx.fillStyle = mutedInk;
+        drawSpacedText(targetCtx, 'THIS IS PROUDLY PRESENTED TO', textCenterX, headingY + 166, 7);
+
+        // 5. Recipient Name (Auto-scaling for long names!)
+        const displayName = (recipientName || 'Recipient Name').trim();
+        const maxNameW = contentMaxW - 80;
+        let nameSize = 112;
+        targetCtx.font = getRecipientFont(nameSize);
+        while (targetCtx.measureText(displayName).width > maxNameW && nameSize > 48) {
+          nameSize -= 4;
+          targetCtx.font = getRecipientFont(nameSize);
+        }
+        const nameY = headingY + 292;
+        targetCtx.fillStyle = darkInk;
+        targetCtx.textAlign = 'center';
+        targetCtx.fillText(displayName, textCenterX, nameY);
+
+        // Delicate underline beneath name
+        const actualNameW = Math.min(contentMaxW - 140, Math.max(460, targetCtx.measureText(displayName).width + 120));
+        targetCtx.strokeStyle = pal.accent;
+        targetCtx.lineWidth = 2.6;
+        targetCtx.beginPath();
+        targetCtx.moveTo(textCenterX - actualNameW / 2, nameY + 28);
+        targetCtx.lineTo(textCenterX + actualNameW / 2, nameY + 28);
+        targetCtx.stroke();
+
+        // 6. Description / Recognition Line
+        const descText = (state.description || '').trim();
+        let eventStartY = nameY + 100;
+        if (descText) {
+          targetCtx.font = `400 29px ${serif}`;
+          targetCtx.fillStyle = mutedInk;
+          const descLines = wrapLines(targetCtx, descText, contentMaxW - 160, 2);
+          descLines.forEach((line, idx) => {
+            targetCtx.fillText(line, textCenterX, eventStartY + idx * 42);
+          });
+          eventStartY += descLines.length * 42 + 22;
+        }
+
+        // 7. Event Name (prominent, bold, auto-wraps cleanly up to 2 lines)
+        const eventText = (state.eventName || 'Event Name').trim();
+        let evSize = 48;
+        targetCtx.font = `700 ${evSize}px ${serif}`;
+        let evLines = wrapLines(targetCtx, eventText, contentMaxW - 100, 2);
+        while (evLines.some(l => targetCtx.measureText(l).width > contentMaxW - 80) && evSize > 30) {
+          evSize -= 2;
+          targetCtx.font = `700 ${evSize}px ${serif}`;
+          evLines = wrapLines(targetCtx, eventText, contentMaxW - 100, 2);
+        }
+        targetCtx.fillStyle = darkInk;
+        evLines.forEach((line, idx) => {
+          targetCtx.fillText(line, textCenterX, eventStartY + idx * (evSize + 12));
+        });
+
+        // 8. Date Line
+        const dateText = (state.eventDate || '').trim();
+        const dateY = eventStartY + evLines.length * (evSize + 10) + 18;
+        if (dateText) {
+          targetCtx.font = `500 26px ${sans}`;
+          targetCtx.fillStyle = mutedInk;
+          drawSpacedText(targetCtx, `HELD ON  ${dateText.toUpperCase()}`, textCenterX, dateY, 4);
+        }
+
+        // 9. Signatures & Seal Area
+        const hasSig2 = Boolean((state.sig2Name || '').trim() || (state.sig2Title || '').trim());
+        const sigY = 1168;
+        const leftSigX = textCenterX - (tpl === 'modern-exec' ? 370 : 450);
+        const rightSigX = textCenterX + (tpl === 'modern-exec' ? 370 : 450);
+
+        const drawSigBlock = (sx, name, title) => {
+          if (!name && !title) return;
+          drawSignature(targetCtx, name, sx, sigY - 8, darkInk);
+          targetCtx.strokeStyle = pal.primary;
+          targetCtx.globalAlpha = 0.45;
+          targetCtx.lineWidth = 2.2;
+          targetCtx.beginPath();
+          targetCtx.moveTo(sx - 175, sigY);
+          targetCtx.lineTo(sx + 175, sigY);
+          targetCtx.stroke();
+          targetCtx.globalAlpha = 1;
+
+          if (name) {
+            targetCtx.font = `700 25px ${serif}`;
+            targetCtx.fillStyle = darkInk;
+            targetCtx.fillText(name, sx, sigY + 38);
+          }
+          if (title) {
+            targetCtx.font = `500 18px ${sans}`;
+            targetCtx.fillStyle = mutedInk;
+            drawSpacedText(targetCtx, title.toUpperCase(), sx, sigY + 68, 3);
+          }
+        };
+
+        if (hasSig2) {
+          drawSigBlock(leftSigX, state.sig1Name.trim(), state.sig1Title.trim());
+          drawSigBlock(rightSigX, state.sig2Name.trim(), state.sig2Title.trim());
+        } else {
+          // Single signatory on left or right? Place elegantly left, date/seal balanced right
+          drawSigBlock(leftSigX, state.sig1Name.trim(), state.sig1Title.trim());
+          drawSigBlock(rightSigX, dateText || 'Official Date', 'Date Issued');
+        }
+
+        // Seal medallion (skip second seal on modern-exec since side band already has emblem, use crisp small badge)
+        if (customBgImage || tpl !== 'modern-exec') {
+          drawSealMedallion(targetCtx, sealPos.x, sealPos.y, sealPos.r, pal, sealPos.laurel);
+        } else {
+          // Small date / authenticity stamp on modern-exec bottom center
+          targetCtx.save();
+          targetCtx.strokeStyle = pal.accent;
+          targetCtx.lineWidth = 2;
+          targetCtx.beginPath();
+          targetCtx.arc(sealPos.x, sealPos.y + 8, 52, 0, Math.PI * 2);
+          targetCtx.stroke();
+          targetCtx.font = `600 14px ${sans}`;
+          targetCtx.fillStyle = pal.accent;
+          drawSpacedText(targetCtx, 'VERIFIED', sealPos.x, sealPos.y + 4, 3);
+          const yr = (state.datePicker || '').slice(0, 4) || new Date().getFullYear();
+          targetCtx.font = `700 22px ${serif}`;
+          targetCtx.fillStyle = darkInk;
+          targetCtx.fillText(String(yr), sealPos.x, sealPos.y + 28);
+          targetCtx.restore();
+        }
+
+        // 10. Optional Certificate ID footer
+        if (state.includeId) {
+          const idStr = formatCertId(certIndex);
+          targetCtx.font = `500 18px ${mono}`;
+          targetCtx.fillStyle = mutedInk;
+          targetCtx.globalAlpha = 0.72;
+          targetCtx.textAlign = 'center';
+          const idY = tpl === 'royal-indigo' ? H - 102 : (tpl === 'modern-exec' ? H - 96 : H - 122);
+          targetCtx.fillText(`Certificate ID: ${idStr}`, textCenterX, idY);
+          targetCtx.globalAlpha = 1;
+        }
+
+        targetCtx.restore();
+      }
+
+      // ---- Rendering UI & Sync ----
+      function renderTemplateCards() {
+        const isMsa = state.templateId === 'msa-magenta' || state.templateId === 'msa-emerald';
+        els.msaOptionsBox.classList.toggle('hidden', !isMsa);
+        els.paletteSection.classList.toggle('hidden', isMsa);
+
+        els.templateGrid.innerHTML = '';
+        TEMPLATES.forEach(t => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `text-left p-2 rounded-lg border transition cursor-pointer bg-[var(--background)] hover:bg-[var(--content)] ${state.templateId === t.id ? 'tpl-card-active border-[var(--primary)]' : 'border-[var(--border)]'}`;
+
+          const pal = getPalette();
+          let thumbHtml = '';
+          if (t.id === 'msa-magenta') {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:linear-gradient(180deg,#69246a 0%,#d666c3 28%,#fbcace 56%,#f4f4f6 84%);"><div class="absolute top-0 right-0 left-[44%] h-[22%]" style="background:linear-gradient(90deg,#f8eef1,#fdbcc3,#c651b6,#772a7b);"></div><div class="absolute right-0 top-[36%] bottom-0 w-[8%]" style="background:linear-gradient(180deg,#f7c7d1,#cb69ce,#eee3f0);"></div><div class="absolute left-[7%] top-[9%] right-[5%] bottom-[14%] bg-[#f5f5f7] shadow-sm"></div><div class="absolute left-[14%] top-[20%] w-10 h-1 rounded-full bg-[#18181b]"></div><div class="absolute left-1/2 top-[43%] -translate-x-1/2 w-14 h-2 rounded-full bg-[#0d0d0f]"></div><div class="absolute right-[10%] bottom-[6%] w-5 h-5 rounded-full bg-white shadow border border-black/10 flex items-center justify-center"><span class="w-2.5 h-2.5 rounded-full" style="background:linear-gradient(135deg,#ffd452,#2fa69e);"></span></div></div>`;
+          } else if (t.id === 'msa-emerald') {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:linear-gradient(180deg,#2e595e 0%,#356e70 72%,#f4f5f7 92%);"><div class="absolute top-0 right-0 left-[42%] h-[28%]" style="background:linear-gradient(90deg,#f3f5f5,#d9f0a4,#4ea99f,#2e6362);"></div><div class="absolute right-0 top-[28%] bottom-0 w-[9%]" style="background:linear-gradient(180deg,#2f6564,#a2cc8c,#96be8b);"></div><div class="absolute left-[7%] top-[9%] right-[7%] bottom-[16%] bg-[#f5f5f7] shadow-sm"></div><div class="absolute left-1/2 top-[20%] -translate-x-1/2 w-12 h-1 rounded-full bg-[#3f434a]"></div><div class="absolute left-1/2 top-[42%] -translate-x-1/2 w-14 h-2 rounded-full bg-[#0d0d0f]"></div><div class="absolute left-1/2 bottom-[4%] -translate-x-1/2 w-6 h-1 rounded-full bg-[#222529]"></div><div class="absolute right-[10%] bottom-[7%] w-5 h-5 rounded-full bg-white shadow border border-black/10 flex items-center justify-center"><span class="w-2.5 h-2.5 rounded-full" style="background:linear-gradient(135deg,#ffd452,#2fa69e);"></span></div></div>`;
+          } else if (t.id === 'classic-gold') {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:#faf5e8; border:2px solid ${pal.primary};"><div class="absolute inset-1" style="border:1px solid ${pal.accent};"></div><div class="absolute left-1/2 bottom-1.5 -translate-x-1/2 w-3.5 h-3.5 rounded-full" style="background:${pal.accent};"></div><div class="absolute left-1/2 top-1/3 -translate-x-1/2 w-10 h-1 rounded-full" style="background:${pal.primary}; opacity:.75;"></div><div class="absolute left-1/2 top-1/2 -translate-x-1/2 w-14 h-1.5 rounded-full" style="background:${pal.accent};"></div></div>`;
+          } else if (t.id === 'modern-exec') {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:#fcfcfd; border:1px solid rgba(0,0,0,.12);"><div class="absolute left-0 top-0 bottom-0 w-4" style="background:${pal.primary};"></div><div class="absolute left-4 top-0 bottom-0 w-0.5" style="background:${pal.accent};"></div><div class="absolute left-7 top-1/3 w-10 h-1 rounded-full" style="background:${pal.primary}; opacity:.8;"></div><div class="absolute left-7 top-1/2 w-14 h-1.5 rounded-full" style="background:${pal.accent};"></div></div>`;
+          } else if (t.id === 'emerald-laurel') {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:#f5f8f4; border:3px solid ${pal.primary};"><div class="absolute inset-1" style="border:1px solid ${pal.accent};"></div><div class="absolute left-1/2 bottom-1.5 -translate-x-1/2 w-4 h-4 rounded-full border-2" style="border-color:${pal.accent}; background:${pal.primary};"></div><div class="absolute left-1/2 top-1/3 -translate-x-1/2 w-10 h-1 rounded-full" style="background:${pal.primary}; opacity:.75;"></div></div>`;
+          } else {
+            thumbHtml = `<div class="w-full aspect-[1.41/1] rounded-sm mb-1.5 relative overflow-hidden" style="background:#faf9f6; border:1px solid rgba(0,0,0,.12);"><div class="absolute left-0 right-0 top-0 h-3.5" style="background:${pal.primary}; border-bottom:1.5px solid ${pal.accent};"></div><div class="absolute left-0 right-0 bottom-0 h-1.5" style="background:${pal.primary};"></div><div class="absolute left-1/2 top-1/2 -translate-x-1/2 w-12 h-1.5 rounded-full" style="background:${pal.primary}; opacity:.75;"></div></div>`;
+          }
+
+          btn.innerHTML = `${thumbHtml}<div class="text-xs font-medium text-[var(--foreground)] leading-tight">${t.name}</div><div class="text-xs text-[var(--muted-foreground)] leading-tight truncate">${t.desc}</div>`;
+          btn.addEventListener('click', () => {
+            state.templateId = t.id;
+            if (t.id === 'msa-emerald') {
+              state.showPresentedBy = true;
+              els.togglePresentedBy.checked = true;
+            } else if (t.id === 'msa-magenta') {
+              state.showPresentedBy = false;
+              els.togglePresentedBy.checked = false;
+            }
+            saveState();
+            renderTemplateCards();
+            updatePreview();
+          });
+          els.templateGrid.appendChild(btn);
+        });
+      }
+
+      function renderPalettes() {
+        els.paletteRow.innerHTML = '';
+        PALETTES.forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.title = p.name;
+          btn.setAttribute('aria-label', p.name);
+          const active = state.paletteId === p.id;
+          btn.className = `flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${active ? 'border-[var(--primary)] bg-[var(--content)] font-medium' : 'border-[var(--border)] hover:bg-[var(--content)]/60'}`;
+          btn.innerHTML = `<span class="flex -space-x-1"><span class="w-3.5 h-3.5 rounded-full border border-white/50" style="background:${p.primary};"></span><span class="w-3.5 h-3.5 rounded-full border border-white/50" style="background:${p.accent};"></span></span><span class="text-[var(--foreground)]">${p.name.split(' ')[0]}</span>`;
+          btn.addEventListener('click', () => {
+            state.paletteId = p.id;
+            saveState();
+            renderPalettes();
+            renderTemplateCards();
+            updatePreview();
+          });
+          els.paletteRow.appendChild(btn);
+        });
+      }
+
+      function updatePreview() {
+        const { names, removed } = parseNames();
+        const total = names.length;
+        if (selectedIndex >= total) selectedIndex = Math.max(0, total - 1);
+
+        const activeName = total > 0 ? names[selectedIndex] : 'Recipient Name';
+        renderCertificate(ctx, activeName, selectedIndex);
+
+        // Update counters & badges
+        els.headerCount.textContent = String(total);
+        els.tabNamesBadge.textContent = String(total);
+        els.namesCount.textContent = String(total);
+        els.headerTemplate.textContent = customBgImage ? 'Custom Background' : getTemplate().name;
+        els.idSample.textContent = formatCertId(0);
+
+        if (removed > 0) {
+          els.dupesRemoved.textContent = `${removed} duplicate${removed > 1 ? 's' : ''} ignored`;
+          els.dupesRemoved.classList.remove('hidden');
+        } else {
+          els.dupesRemoved.classList.add('hidden');
+        }
+
+        els.previewCounter.textContent = total > 0 ? `${selectedIndex + 1} / ${total}` : '0 / 0';
+        els.previewNameLabel.textContent = activeName;
+        els.prevBtn.disabled = total <= 1 || selectedIndex <= 0;
+        els.nextBtn.disabled = total <= 1 || selectedIndex >= total - 1;
+
+        // Horizontal recipient strip
+        els.recipientStrip.innerHTML = '';
+        if (total === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'text-xs text-[var(--muted-foreground)] py-1';
+          empty.textContent = 'Add names in the Names tab to generate certificates automatically.';
+          els.recipientStrip.appendChild(empty);
+        } else {
+          names.forEach((n, idx) => {
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `shrink-0 px-2.5 py-1.5 rounded-lg border text-xs transition cursor-pointer flex items-center gap-1.5 ${idx === selectedIndex ? 'chip-active font-medium' : 'border-[var(--border)] bg-[var(--background)] hover:bg-[var(--content)] text-[var(--foreground)]'}`;
+            const num = document.createElement('span');
+            num.className = 'opacity-65 font-mono tabular-nums';
+            num.textContent = `${idx + 1}.`;
+            const lbl = document.createElement('span');
+            lbl.textContent = n;
+            chip.appendChild(num);
+            chip.appendChild(lbl);
+            chip.addEventListener('click', () => {
+              selectedIndex = idx;
+              updatePreview();
+            });
+            els.recipientStrip.appendChild(chip);
+          });
+        }
+
+        // Compact mini-list inside Names tab
+        els.namesMiniList.innerHTML = '';
+        names.forEach((n, idx) => {
+          const row = document.createElement('button');
+          row.type = 'button';
+          row.className = `w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between gap-2 transition cursor-pointer ${idx === selectedIndex ? 'bg-[var(--primary)]/12 text-[var(--foreground)] font-medium' : 'hover:bg-[var(--content)] text-[var(--muted-foreground)]'}`;
+          row.innerHTML = `<span class="truncate"><span class="font-mono opacity-60 mr-1.5">${idx + 1}.</span>${escapeHtml(n)}</span>${state.includeId ? `<span class="font-mono opacity-60 shrink-0">${escapeHtml(formatCertId(idx))}</span>` : ''}`;
+          row.addEventListener('click', () => {
+            selectedIndex = idx;
+            updatePreview();
+          });
+          els.namesMiniList.appendChild(row);
+        });
+      }
+
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+      }
+
+      function syncInputsFromState() {
+        els.eventName.value = state.eventName;
+        els.datePicker.value = state.datePicker;
+        els.eventDate.value = state.eventDate;
+        els.certTypeSelect.value = state.certTypeSelect;
+        els.certTypeCustom.value = state.certTypeCustom;
+        els.certTypeCustom.classList.toggle('hidden', state.certTypeSelect !== 'CUSTOM');
+        els.orgName.value = state.orgName;
+        els.description.value = state.description;
+        els.sig1Name.value = state.sig1Name;
+        els.sig1Title.value = state.sig1Title;
+        els.sig2Name.value = state.sig2Name;
+        els.sig2Title.value = state.sig2Title;
+        els.autoSig.checked = state.autoSig;
+        els.includeId.checked = state.includeId;
+        els.idPrefix.value = state.idPrefix;
+        els.idPrefix.disabled = !state.includeId;
+        els.rawNames.value = state.rawNames;
+        els.dedupe.checked = state.dedupe;
+        els.nameStyle.value = state.nameStyle;
+        els.paperSize.value = state.paperSize;
+        els.toggleMsaBadge.checked = state.showMsaBadge;
+        els.togglePresentedBy.checked = state.showPresentedBy;
+      }
+
+      // ---- CSV Parser (handles quoted fields cleanly) ----
+      function parseCsvText(text) {
+        const rows = [];
+        let row = [];
+        let cell = '';
+        let inQuotes = false;
+        for (let i = 0; i < text.length; i++) {
+          const ch = text[i];
+          const next = text[i + 1];
+          if (inQuotes) {
+            if (ch === '"' && next === '"') {
+              cell += '"';
+              i++;
+            } else if (ch === '"') {
+              inQuotes = false;
+            } else {
+              cell += ch;
+            }
+          } else {
+            if (ch === '"') {
+              inQuotes = true;
+            } else if (ch === ',') {
+              row.push(cell.trim());
+              cell = '';
+            } else if (ch === '\n' || ch === '\r') {
+              if (ch === '\r' && next === '\n') i++;
+              row.push(cell.trim());
+              if (row.some(c => c.length > 0)) rows.push(row);
+              row = [];
+              cell = '';
+            } else {
+              cell += ch;
+            }
+          }
+        }
+        row.push(cell.trim());
+        if (row.some(c => c.length > 0)) rows.push(row);
+        return rows;
+      }
+
+      function applyCsvColumn() {
+        if (!csvRows || !csvRows.length) return;
+        const colIdx = Number(els.csvColSelect.value) || 0;
+        const start = els.csvHeaderToggle.checked ? 1 : 0;
+        const extracted = csvRows.slice(start).map(r => (r[colIdx] || '').trim()).filter(Boolean);
+        state.rawNames = extracted.join('\n');
+        els.rawNames.value = state.rawNames;
+        selectedIndex = 0;
+        saveState();
+        updatePreview();
+      }
+
+      // ---- Pure-JS Zero-Dependency ZIP Writer (STORE method) ----
+      const crcTable = (function () {
+        const t = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) {
+          let c = n;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          t[n] = c >>> 0;
+        }
+        return t;
+      })();
+
+      function crc32(bytes) {
+        let c = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          c = crcTable[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+        }
+        return (c ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function buildZipBlob(files) {
+        const encoder = new TextEncoder();
+        const now = new Date();
+        const dosTime = ((now.getHours() & 0x1F) << 11) | ((now.getMinutes() & 0x3F) << 5) | ((now.getSeconds() >> 1) & 0x1F);
+        const dosDate = (((now.getFullYear() - 1980) & 0x7F) << 9) | (((now.getMonth() + 1) & 0x0F) << 5) | (now.getDate() & 0x1F);
+
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const f of files) {
+          const nameBytes = encoder.encode(f.name);
+          const data = f.bytes;
+          const crc = crc32(data);
+
+          const lh = new ArrayBuffer(30);
+          const ldv = new DataView(lh);
+          ldv.setUint32(0, 0x04034b50, true);
+          ldv.setUint16(4, 20, true);
+          ldv.setUint16(6, 0x0800, true); // UTF-8
+          ldv.setUint16(8, 0, true); // STORE
+          ldv.setUint16(10, dosTime, true);
+          ldv.setUint16(12, dosDate, true);
+          ldv.setUint32(14, crc, true);
+          ldv.setUint32(18, data.length, true);
+          ldv.setUint32(22, data.length, true);
+          ldv.setUint16(26, nameBytes.length, true);
+          ldv.setUint16(28, 0, true);
+
+          localParts.push(new Uint8Array(lh), nameBytes, data);
+
+          const ch = new ArrayBuffer(46);
+          const cdv = new DataView(ch);
+          cdv.setUint32(0, 0x02014b50, true);
+          cdv.setUint16(4, 20, true);
+          cdv.setUint16(6, 20, true);
+          cdv.setUint16(8, 0x0800, true);
+          cdv.setUint16(10, 0, true);
+          cdv.setUint16(12, dosTime, true);
+          cdv.setUint16(14, dosDate, true);
+          cdv.setUint32(16, crc, true);
+          cdv.setUint32(20, data.length, true);
+          cdv.setUint32(24, data.length, true);
+          cdv.setUint16(28, nameBytes.length, true);
+          cdv.setUint16(30, 0, true);
+          cdv.setUint16(32, 0, true);
+          cdv.setUint16(34, 0, true);
+          cdv.setUint16(36, 0, true);
+          cdv.setUint32(38, 0, true);
+          cdv.setUint32(42, offset, true);
+
+          centralParts.push(new Uint8Array(ch), nameBytes);
+          offset += 30 + nameBytes.length + data.length;
+        }
+
+        const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+        const eocd = new ArrayBuffer(22);
+        const edv = new DataView(eocd);
+        edv.setUint32(0, 0x06054b50, true);
+        edv.setUint16(4, 0, true);
+        edv.setUint16(6, 0, true);
+        edv.setUint16(8, files.length, true);
+        edv.setUint16(10, files.length, true);
+        edv.setUint32(12, centralSize, true);
+        edv.setUint32(16, offset, true);
+        edv.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+      }
+
+      // ---- Pure-JS Zero-Dependency Multi-Page PDF 1.4 Writer ----
+      function base64ToBytes(b64) {
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+
+      function buildPdfBlob(jpegByteArrays, imgW, imgH, pageW, pageH) {
+        const enc = new TextEncoder();
+        const chunks = [];
+        const offsets = [0]; // index 0 unused
+        let pos = 0;
+
+        const pushStr = s => {
+          const b = enc.encode(s);
+          chunks.push(b);
+          pos += b.length;
+        };
+        const pushBytes = b => {
+          chunks.push(b);
+          pos += b.length;
+        };
+
+        pushStr('%PDF-1.4\n');
+        pushBytes(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+
+        // Obj 1: Catalog
+        offsets[1] = pos;
+        pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+        // Obj 2: Pages
+        const kids = jpegByteArrays.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+        offsets[2] = pos;
+        pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kids}] /Count ${jpegByteArrays.length} >>\nendobj\n`);
+
+        // Fit image nicely on chosen page ratio preserving full certificate
+        const scale = Math.min(pageW / imgW, pageH / imgH);
+        const drawW = (imgW * scale).toFixed(2);
+        const drawH = (imgH * scale).toFixed(2);
+        const offX = ((pageW - imgW * scale) / 2).toFixed(2);
+        const offY = ((pageH - imgH * scale) / 2).toFixed(2);
+
+        jpegByteArrays.forEach((jpegBytes, i) => {
+          const pageObj = 3 + i * 3;
+          const contObj = pageObj + 1;
+          const imgObj = pageObj + 2;
+
+          offsets[pageObj] = pos;
+          pushStr(`${pageObj} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 ${imgObj} 0 R >> >> /Contents ${contObj} 0 R >>\nendobj\n`);
+
+          const stream = `q\n${drawW} 0 0 ${drawH} ${offX} ${offY} cm\n/Im0 Do\nQ\n`;
+          offsets[contObj] = pos;
+          pushStr(`${contObj} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}endstream\nendobj\n`);
+
+          offsets[imgObj] = pos;
+          pushStr(`${imgObj} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+          pushBytes(jpegBytes);
+          pushStr('\nendstream\nendobj\n');
+        });
+
+        const totalObjs = offsets.length;
+        const xrefStart = pos;
+        pushStr(`xref\n0 ${totalObjs}\n0000000000 65535 f \n`);
+        for (let i = 1; i < totalObjs; i++) {
+          pushStr(`${String(offsets[i]).padStart(10, '0')} 00000 n \n`);
+        }
+        pushStr(`trailer\n<< /Size ${totalObjs} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+        return new Blob(chunks, { type: 'application/pdf' });
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      function showProgress(title, pct) {
+        els.progressToast.classList.remove('hidden');
+        els.progressTitle.textContent = title;
+        const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+        els.progressPct.textContent = `${clamped}%`;
+        els.progressBar.style.width = `${clamped}%`;
+      }
+
+      function hideProgress(delayMs) {
+        setTimeout(() => els.progressToast.classList.add('hidden'), delayMs || 700);
+      }
+
+      function yieldFrame() {
+        return new Promise(resolve => setTimeout(resolve, 12));
+      }
+
+      // Single exports
+      function downloadCurrentPng() {
+        const { names } = parseNames();
+        const name = names[selectedIndex] || 'Recipient';
+        renderCertificate(offCtx, name, selectedIndex);
+        offscreenCanvas.toBlob(blob => {
+          if (blob) triggerDownload(blob, safeFilename(selectedIndex, name, 'png'));
+        }, 'image/png');
+      }
+
+      function downloadSinglePdf(index, name) {
+        renderCertificate(offCtx, name, index);
+        const dataUrl = offscreenCanvas.toDataURL('image/jpeg', 0.94);
+        const bytes = base64ToBytes(dataUrl.split(',')[1]);
+        const isLetter = state.paperSize === 'letter';
+        const pdfBlob = buildPdfBlob([bytes], offscreenCanvas.width, offscreenCanvas.height, isLetter ? 792 : 841.89, isLetter ? 612 : 595.28);
+        triggerDownload(pdfBlob, safeFilename(index, name, 'pdf'));
+      }
+
+      function downloadCurrentPdf() {
+        const { names } = parseNames();
+        const name = names[selectedIndex] || 'Recipient';
+        downloadSinglePdf(selectedIndex, name);
+      }
+
+      // Bulk ZIP export
+      async function exportAllZip() {
+        const { names } = parseNames();
+        if (!names.length) {
+          alert('Please add at least one recipient name in the Names tab.');
+          return;
+        }
+        const files = [];
+        for (let i = 0; i < names.length; i++) {
+          showProgress(`Rendering ${i + 1} of ${names.length}…`, ((i + 0.5) / names.length) * 100);
+          renderCertificate(offCtx, names[i], i);
+          const blob = await new Promise(res => offscreenCanvas.toBlob(res, 'image/png'));
+          const buf = await blob.arrayBuffer();
+          files.push({ name: safeFilename(i, names[i], 'png'), bytes: new Uint8Array(buf) });
+          await yieldFrame();
+        }
+        showProgress('Packaging ZIP archive…', 98);
+        await yieldFrame();
+        const zipBlob = buildZipBlob(files);
+        triggerDownload(zipBlob, `certificates-${slugify(state.eventName)}.zip`);
+        showProgress(`Downloaded ${names.length} certificates`, 100);
+        hideProgress(1200);
+      }
+
+      // Bulk Combined PDF export
+      async function exportAllPdf() {
+        const { names } = parseNames();
+        if (!names.length) {
+          alert('Please add at least one recipient name in the Names tab.');
+          return;
+        }
+        const pages = [];
+        for (let i = 0; i < names.length; i++) {
+          showProgress(`Rendering page ${i + 1} of ${names.length}…`, ((i + 0.5) / names.length) * 100);
+          renderCertificate(offCtx, names[i], i);
+          const dataUrl = offscreenCanvas.toDataURL('image/jpeg', 0.93);
+          pages.push(base64ToBytes(dataUrl.split(',')[1]));
+          await yieldFrame();
+        }
+        showProgress('Building combined PDF…', 98);
+        await yieldFrame();
+        const isLetter = state.paperSize === 'letter';
+        const pdfBlob = buildPdfBlob(pages, offscreenCanvas.width, offscreenCanvas.height, isLetter ? 792 : 841.89, isLetter ? 612 : 595.28);
+        triggerDownload(pdfBlob, `certificates-${slugify(state.eventName)}.pdf`);
+        showProgress(`PDF ready (${names.length} pages)`, 100);
+        hideProgress(1200);
+      }
+
+      // Batch Preview Gallery Modal
+      async function openBatchModal() {
+        const { names } = parseNames();
+        if (!names.length) {
+          alert('Please add at least one recipient name first.');
+          return;
+        }
+        els.batchTotalLabel.textContent = String(names.length);
+        els.batchGrid.innerHTML = '';
+        els.batchModal.classList.remove('hidden');
+
+        // Render thumbnails progressively for smooth UX
+        for (let i = 0; i < names.length; i++) {
+          const card = document.createElement('div');
+          card.className = 'bg-[var(--card)] border border-[var(--border)] rounded-xl overflow-hidden flex flex-col';
+
+          const thumbWrap = document.createElement('div');
+          thumbWrap.className = 'p-2 bg-[var(--content)]/70';
+          const thumbCanvas = document.createElement('canvas');
+          thumbCanvas.width = 2000;
+          thumbCanvas.height = 1414;
+          thumbCanvas.className = 'w-full h-auto block rounded-sm shadow-sm bg-white';
+          renderCertificate(thumbCanvas.getContext('2d'), names[i], i);
+          thumbWrap.appendChild(thumbCanvas);
+
+          const footer = document.createElement('div');
+          footer.className = 'px-3 py-2 flex items-center justify-between gap-2 border-t border-[var(--border)]';
+          const meta = document.createElement('div');
+          meta.className = 'min-w-0';
+          meta.innerHTML = `<div class="text-xs font-medium text-[var(--foreground)] truncate">${escapeHtml(names[i])}</div><div class="text-xs font-mono text-[var(--muted-foreground)]">${state.includeId ? escapeHtml(formatCertId(i)) : `#${i + 1}`}</div>`;
+
+          const actions = document.createElement('div');
+          actions.className = 'flex items-center gap-1 shrink-0';
+          const pngBtn = document.createElement('button');
+          pngBtn.type = 'button';
+          pngBtn.className = 'px-2 py-1 rounded text-xs border border-[var(--border)] hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer';
+          pngBtn.textContent = 'PNG';
+          pngBtn.addEventListener('click', () => {
+            renderCertificate(offCtx, names[i], i);
+            offscreenCanvas.toBlob(b => { if (b) triggerDownload(b, safeFilename(i, names[i], 'png')); }, 'image/png');
+          });
+          const pdfBtn = document.createElement('button');
+          pdfBtn.type = 'button';
+          pdfBtn.className = 'px-2 py-1 rounded text-xs border border-[var(--border)] hover:bg-[var(--content)] text-[var(--foreground)] cursor-pointer';
+          pdfBtn.textContent = 'PDF';
+          pdfBtn.addEventListener('click', () => downloadSinglePdf(i, names[i]));
+
+          actions.appendChild(pngBtn);
+          actions.appendChild(pdfBtn);
+          footer.appendChild(meta);
+          footer.appendChild(actions);
+          card.appendChild(thumbWrap);
+          card.appendChild(footer);
+          els.batchGrid.appendChild(card);
+
+          if (i % 4 === 3) await yieldFrame();
+        }
+      }
+
+      // ---- Event Listeners ----
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          document.querySelectorAll('.tab-btn').forEach(b => b.setAttribute('aria-selected', b === btn ? 'true' : 'false'));
+          ['event', 'names', 'design'].forEach(id => {
+            document.getElementById(`panel-${id}`).classList.toggle('hidden', id !== tab);
+          });
+        });
+      });
+
+      // Live bindings for Event inputs
+      const bindInput = (el, key, ev = 'input') => {
+        el.addEventListener(ev, () => {
+          state[key] = el.type === 'checkbox' ? el.checked : el.value;
+          saveState();
+          updatePreview();
+        });
+      };
+
+      bindInput(els.eventName, 'eventName');
+      bindInput(els.eventDate, 'eventDate');
+      bindInput(els.orgName, 'orgName');
+      bindInput(els.description, 'description');
+      bindInput(els.sig1Name, 'sig1Name');
+      bindInput(els.sig1Title, 'sig1Title');
+      bindInput(els.sig2Name, 'sig2Name');
+      bindInput(els.sig2Title, 'sig2Title');
+      bindInput(els.autoSig, 'autoSig', 'change');
+      bindInput(els.idPrefix, 'idPrefix');
+      bindInput(els.rawNames, 'rawNames');
+      bindInput(els.dedupe, 'dedupe', 'change');
+      bindInput(els.nameStyle, 'nameStyle', 'change');
+      bindInput(els.paperSize, 'paperSize', 'change');
+      bindInput(els.toggleMsaBadge, 'showMsaBadge', 'change');
+      bindInput(els.togglePresentedBy, 'showPresentedBy', 'change');
+
+      els.includeId.addEventListener('change', () => {
+        state.includeId = els.includeId.checked;
+        els.idPrefix.disabled = !state.includeId;
+        saveState();
+        updatePreview();
+      });
+
+      els.datePicker.addEventListener('change', () => {
+        state.datePicker = els.datePicker.value;
+        if (state.datePicker) {
+          state.eventDate = formatDateNice(state.datePicker);
+          els.eventDate.value = state.eventDate;
+        }
+        saveState();
+        updatePreview();
+      });
+
+      els.certTypeSelect.addEventListener('change', () => {
+        state.certTypeSelect = els.certTypeSelect.value;
+        els.certTypeCustom.classList.toggle('hidden', state.certTypeSelect !== 'CUSTOM');
+        saveState();
+        updatePreview();
+      });
+      bindInput(els.certTypeCustom, 'certTypeCustom');
+
+      // Sample / Clear names
+      document.getElementById('btn-load-sample').addEventListener('click', () => {
+        state.rawNames = SAMPLE_NAMES.join('\n');
+        els.rawNames.value = state.rawNames;
+        els.csvBox.classList.add('hidden');
+        selectedIndex = 0;
+        saveState();
+        updatePreview();
+      });
+
+      document.getElementById('btn-clear-names').addEventListener('click', () => {
+        state.rawNames = '';
+        els.rawNames.value = '';
+        els.csvBox.classList.add('hidden');
+        selectedIndex = 0;
+        saveState();
+        updatePreview();
+      });
+
+      // File upload (.txt / .csv)
+      els.fileUpload.addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const text = String(reader.result || '');
+          const isCsv = file.name.toLowerCase().endsWith('.csv') || (text.includes(',') && text.includes('\n'));
+          if (isCsv) {
+            const parsed = parseCsvText(text);
+            if (parsed.length && parsed[0].length > 1) {
+              csvRows = parsed;
+              els.csvColSelect.innerHTML = '';
+              let bestCol = 0;
+              parsed[0].forEach((h, i) => {
+                const opt = document.createElement('option');
+                opt.value = String(i);
+                opt.textContent = h ? `Column ${i + 1}: ${h}` : `Column ${i + 1}`;
+                if (/name|participant|attendee|student|recipient/i.test(h)) bestCol = i;
+                els.csvColSelect.appendChild(opt);
+              });
+              els.csvColSelect.value = String(bestCol);
+              els.csvBox.classList.remove('hidden');
+              applyCsvColumn();
+              e.target.value = '';
+              return;
+            }
+          }
+          els.csvBox.classList.add('hidden');
+          state.rawNames = text.trim();
+          els.rawNames.value = state.rawNames;
+          selectedIndex = 0;
+          saveState();
+          updatePreview();
+          e.target.value = '';
+        };
+        reader.readAsText(file);
+      });
+
+      els.csvColSelect.addEventListener('change', applyCsvColumn);
+      els.csvHeaderToggle.addEventListener('change', applyCsvColumn);
+      document.getElementById('btn-close-csv-box').addEventListener('click', () => els.csvBox.classList.add('hidden'));
+
+      // Custom background image upload
+      els.bgUpload.addEventListener('change', e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            customBgImage = img;
+            customBgName = file.name;
+            els.bgLabel.textContent = file.name.slice(0, 22);
+            els.removeBg.classList.remove('hidden');
+            updatePreview();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+        e.target.value = '';
+      });
+
+      els.removeBg.addEventListener('click', () => {
+        customBgImage = null;
+        customBgName = '';
+        els.bgLabel.textContent = 'Upload Image…';
+        els.removeBg.classList.add('hidden');
+        updatePreview();
+      });
+
+      // Reset all
+      document.getElementById('btn-reset-all').addEventListener('click', () => {
+        if (!confirm('Restore default event details, template, and sample name list?')) return;
+        state = Object.assign({}, DEFAULT_STATE);
+        customBgImage = null;
+        els.bgLabel.textContent = 'Upload Image…';
+        els.removeBg.classList.add('hidden');
+        els.csvBox.classList.add('hidden');
+        selectedIndex = 0;
+        saveState();
+        syncInputsFromState();
+        renderTemplateCards();
+        renderPalettes();
+        updatePreview();
+      });
+
+      // Navigation
+      els.prevBtn.addEventListener('click', () => {
+        if (selectedIndex > 0) {
+          selectedIndex--;
+          updatePreview();
+        }
+      });
+      els.nextBtn.addEventListener('click', () => {
+        const { names } = parseNames();
+        if (selectedIndex < names.length - 1) {
+          selectedIndex++;
+          updatePreview();
+        }
+      });
+
+      document.addEventListener('keydown', e => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (!els.batchModal.classList.contains('hidden')) {
+          if (e.key === 'Escape') els.batchModal.classList.add('hidden');
+          return;
+        }
+        const { names } = parseNames();
+        if (e.key === 'ArrowLeft' && selectedIndex > 0) {
+          selectedIndex--;
+          updatePreview();
+        } else if (e.key === 'ArrowRight' && selectedIndex < names.length - 1) {
+          selectedIndex++;
+          updatePreview();
+        }
+      });
+
+      // Export buttons
+      document.getElementById('btn-dl-current-png').addEventListener('click', downloadCurrentPng);
+      document.getElementById('btn-dl-current-pdf').addEventListener('click', downloadCurrentPdf);
+      document.getElementById('btn-export-zip').addEventListener('click', exportAllZip);
+      document.getElementById('btn-export-pdf').addEventListener('click', exportAllPdf);
+      document.getElementById('btn-open-batch').addEventListener('click', openBatchModal);
+      document.getElementById('btn-batch-zip').addEventListener('click', exportAllZip);
+      document.getElementById('btn-batch-pdf').addEventListener('click', exportAllPdf);
+      document.getElementById('btn-close-batch').addEventListener('click', () => els.batchModal.classList.add('hidden'));
+      els.batchModal.addEventListener('click', e => {
+        if (e.target === els.batchModal) els.batchModal.classList.add('hidden');
+      });
+
+      // Theme change redraw safety
+      window.addEventListener('themechange', updatePreview);
+
+      // Initialize
+      syncInputsFromState();
+      renderTemplateCards();
+      renderPalettes();
+      updatePreview();
+    })();
+  </script>
+</body>
+</html>
